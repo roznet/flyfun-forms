@@ -252,7 +252,7 @@ require us to publish a document.
   The file goes wherever the user saves it; the app offers no per-person export and keeps the
   feature away from sharing UI, so it reads as moving one's own data, not sending people's
   passports to someone else (`designs/future/move-my-data.md` §8). Nothing reaches our server.
-- **Hardening item 2 — file protection class.** `SECURITY_AUDIT.md` §19 notes the store
+- **Hardening item 2 — file protection class.** The security review (§19, tracked privately) notes the store
   does not explicitly set `NSFileProtectionComplete`, so data may be readable before first
   unlock after a reboot. The October 2026 review keeps the store on the default class,
   because complete protection would stop background CloudKit sync, and recommends complete
@@ -335,9 +335,9 @@ iOS — manifest data on the device, the server for filling only — with two di
 
 ### 9. Security of processing (Art. 32) — 🟡
 
-The standing review is [`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md); its October 2026 update
-lists the open items, including two high ones: Android deletion (N4) and the "Move my data"
-passphrase (N5). Points that bear on GDPR specifically:
+The standing review's fixed findings are published in [`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md);
+security weaknesses still being fixed are tracked privately until deployed. The privacy-relevant
+open items are listed in this document. Points that bear on GDPR specifically:
 
 - **TLS everywhere**, HSTS with `preload` at the Caddy layer plus in the app itself; security
   headers and a `Permissions-Policy` denying geolocation/camera/microphone to the origin
@@ -572,7 +572,7 @@ Ordered by ratio of obligation to effort.
    and implement the prune. Shared with weather. *(§10)*
 9. 🟡 **Evaluate `@Attribute(.allowsCloudEncryption)`** for document number, ID number, DOB and
    place of birth — scoped as a schema migration, not a one-liner. *(§6)*
-10. 🟡 **Set `NSFileProtectionComplete`** on the SwiftData store (`SECURITY_AUDIT.md` §19). *(§6)*
+10. 🟡 **Set `NSFileProtectionComplete`** on the SwiftData store (security review §19, tracked privately). *(§6)*
 11. ✅ ~~**Confirm the store privacy declarations**~~ — checked 2026-10-02. *(§1, §6a)*
     - **App Store** (public listing, id6760511907): *Data Linked to You* = Contact Info (Email
       Address, Name) and Usage Data (Product Interaction), for App Functionality and
@@ -600,6 +600,10 @@ Ordered by ratio of obligation to effort.
 13. ✅ ~~**Confirm Google's role for ML Kit metrics**~~ — independent controller, reasoning in
     §13 (2026-10-02). One low residual point recorded there: the per-install identifier under
     PECR / ePrivacy. *(§6a, §13)*
+14. 🟡 **Android: deleting a person must erase their details.** Deletion currently keeps the
+    person's details in an on-device tombstone, which a later "Move my data" or account export
+    can carry. Fix: clear the personal fields once the undo window closes, export tombstones as
+    id, kind and date only, and scrub existing ones in a migration. *(§7)*
 
 ---
 

@@ -343,8 +343,9 @@ recognition.
 **Operational**
 
 - The service runs as an unprivileged user in a container, with a memory limit, on a UK host.
-- A standing security review is maintained in public at
-  [`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), including items still open.
+- A standing security review is maintained; its fixed findings are published in
+  [`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md). Security weaknesses still being fixed are
+  tracked privately until the fix is deployed, so they are not a guide to attacking the service.
 - The full source is public, so these measures are verifiable rather than asserted.
 
 **Known open items** are listed in [`GDPR.md`](./GDPR.md) — we publish them rather than wait
