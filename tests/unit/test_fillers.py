@@ -436,6 +436,29 @@ class TestXlsxFiller:
         # responsible_person address maps to D6
         assert ws["D6"].value == "7 Birch Lane"
 
+    def test_formula_like_input_stays_text(self, registry, resolver):
+        """A field starting with "=" is written as text, never as a formula."""
+        mapping = registry.get_form("EGKA", "gar")
+        pilot = make_pilot().model_copy(update={"first_name": '=HYPERLINK("http://x.test","y")'})
+        request = GenerateRequest(
+            airport="EGKA",
+            form="gar",
+            flight=make_flight(origin="ZZZZ", destination="EGKA"),
+            aircraft=make_aircraft(),
+            crew=[pilot],
+            extra_fields={
+                "reason_for_visit": "Based",
+                "responsible_person": {"name": "Zara Kowalski", "address": "=1+1"},
+            },
+        )
+        wb = load_workbook(BytesIO(fill_xlsx(
+            registry.get_template_path(mapping), mapping, request, resolver
+        )))
+        ws = wb["GAR"]
+        for ref, expected in (("F9", '=HYPERLINK("http://x.test","y")'), ("D6", "=1+1")):
+            assert ws[ref].value == expected
+            assert ws[ref].data_type == "s", ref
+
     def test_no_extra_fields(self, registry, resolver):
         """Generation should work even without extra fields."""
         mapping = registry.get_form("EGKA", "gar")

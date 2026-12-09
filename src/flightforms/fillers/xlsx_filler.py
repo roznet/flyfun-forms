@@ -29,6 +29,20 @@ def _format_time(time_str: str, fmt: str) -> str:
     return time_str
 
 
+def _put(ws, cell_ref: str, value) -> None:
+    """Write a value; strings always stay text.
+
+    openpyxl stores any string starting with "=" as a formula, so a name or an
+    extra field like ``=HYPERLINK(...)`` would run in Excel when the airport or
+    Border Force opens the file (formula injection). Form fields are data, never
+    formulas.
+    """
+    cell = ws[cell_ref]
+    cell.value = value
+    if isinstance(value, str):
+        cell.data_type = "s"
+
+
 def _load_fbo_lookup(mapping: FormMapping) -> dict[str, str]:
     """Load ICAO → FBO ID lookup from the fbo_lookup file referenced in mapping."""
     fbo_file = mapping.raw.get("fbo_lookup")
@@ -86,7 +100,7 @@ def fill_xlsx(
 
     for field_name, cell_ref in header_map.items():
         if field_name in header_values:
-            ws[cell_ref] = header_values[field_name]
+            _put(ws, cell_ref, header_values[field_name])
 
     # Extra fields (text/choice → header_map cell, person → maps_to cells)
     for ef in mapping.extra_fields:
@@ -97,14 +111,14 @@ def fill_xlsx(
 
         if ef_type in ("text", "choice"):
             if key in header_map and value:
-                ws[header_map[key]] = value
+                _put(ws, header_map[key], value)
         elif ef_type == "person" and isinstance(value, dict):
             # Person name → header_map cell if present
             if key in header_map:
-                ws[header_map[key]] = value.get("name", "")
+                _put(ws, header_map[key], value.get("name", ""))
             # Sub-fields → maps_to cells
             for sub_field, cell_ref in ef_def.get("maps_to", {}).items():
-                ws[cell_ref] = value.get(sub_field, "")
+                _put(ws, cell_ref, value.get(sub_field, ""))
 
     # Fill crew
     for i, crew in enumerate(request.crew):
@@ -171,7 +185,7 @@ def fill_xlsx(
 
         for field_name, col_letter in column_map.items():
             if field_name in values and values[field_name]:
-                ws[f"{col_letter}{data_row}"] = values[field_name]
+                _put(ws, f"{col_letter}{data_row}", values[field_name])
 
     output = BytesIO()
     wb.save(output)
@@ -197,4 +211,4 @@ def _fill_person_row(ws, row: int, columns: dict, person, date_fmt: str):
 
     for field_name, col_letter in columns.items():
         if field_name in field_values:
-            ws[f"{col_letter}{row}"] = field_values[field_name]
+            _put(ws, f"{col_letter}{row}", field_values[field_name])
