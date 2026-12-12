@@ -1,6 +1,6 @@
 """Web form prefill endpoint."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from ..airport_resolver import AirportResolver
@@ -29,6 +29,7 @@ def configure(registry: MappingRegistry, resolver: AirportResolver):
 @router.post("/prefill", response_model=FillPlan)
 def prefill_web_form(
     request: GenerateRequest,
+    response: Response,
     user_id: str = Depends(current_user_id),
     db: Session = Depends(get_db, scope="function"),
 ):
@@ -65,4 +66,6 @@ def prefill_web_form(
         metadata={"airport": request.airport, "form": request.form},
     )
 
+    # The plan carries passenger data: no browser, proxy or CDN keeps a copy.
+    response.headers["Cache-Control"] = "no-store"
     return plan

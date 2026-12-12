@@ -109,5 +109,9 @@ def generate_form(
     return Response(
         content=content,
         media_type=content_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            # The body is passenger data: no browser, proxy or CDN keeps a copy.
+            "Cache-Control": "no-store",
+        },
     )

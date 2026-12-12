@@ -8,6 +8,7 @@ from ..airport_resolver import PREFIX_COUNTRIES, AirportResolver
 from flyfun_common.db import current_user_id
 from ..registry import MappingRegistry
 from .models import AirportDetail, AirportInfo, AirportsResponse, DefaultFormInfo, EmailConfig, FormInfo, PrefixInfo
+from .rate_limit import enforce_lookup_rate
 
 _ICAO_RE = re.compile(r"^[A-Z]{4}$")
 
@@ -24,7 +25,7 @@ def configure(registry: MappingRegistry, resolver: AirportResolver):
     _resolver = resolver
 
 
-@router.get("/airports", response_model=AirportsResponse)
+@router.get("/airports", response_model=AirportsResponse, dependencies=[Depends(enforce_lookup_rate)])
 def list_airports(user_id: str = Depends(current_user_id)):
     airports = []
     for icao, mappings in _registry.all_airports().items():
@@ -58,7 +59,7 @@ def list_airports(user_id: str = Depends(current_user_id)):
     return AirportsResponse(airports=airports, prefixes=prefixes, defaults=defaults)
 
 
-@router.get("/airports/{icao}", response_model=AirportDetail)
+@router.get("/airports/{icao}", response_model=AirportDetail, dependencies=[Depends(enforce_lookup_rate)])
 def get_airport(
     icao: str,
     include_web: bool = Query(False),

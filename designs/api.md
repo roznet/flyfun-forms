@@ -26,7 +26,7 @@ src/flightforms/
 │   ├── email_text.py   # POST /email-text — localized email subject/body
 │   ├── account_export.py # GET /account/export (GDPR Art. 20, server half)
 │   ├── privacy.py      # GET /privacy — PRIVACY.md rendered as the public notice
-│   ├── rate_limit.py   # Per-user fill limit for /generate + /prefill
+│   ├── rate_limit.py   # Per-user limits: fills (/generate + /prefill), lookups
 │   └── models.py       # Pydantic request/response schemas (with date/time/ICAO validation)
 ├── db/
 │   ├── models.py       # Usage table (app-specific)
@@ -75,9 +75,13 @@ Accepts `GenerateRequest`, returns binary file (PDF/DOCX/XLSX).
 - **Return flight:** optional `return_flight` (connecting-flight fields + `people_on_board`) — the flight coming back to the airport, for forms with `has_return_flight` (book-outs). Dropped, like the connecting flight, when its times are empty
 - Web forms return 400 (use `/prefill`)
 - **Rate limited:** 100 fills per user per rolling hour, shared with `/prefill`, counted over `usage` rows; 429 + `Retry-After` when over (skipped in dev mode)
+- `Cache-Control: no-store` (the body is passenger data); `/prefill` sets it too
 
 ### `POST /prefill`
 Same body as `/generate`, for `web_form` mappings (book-out, PPR, out-of-hours). Returns a `FillPlan` — `{form, label, url, scope, note, fields: [{name, value, type}]}` — which the app applies to the airport's official page. Validates like `/generate`, plus the form's `direction`. Documents return 400. See [Form system — Web Forms](./form-system.md#web-forms-web_form).
+
+### Lookup rate limit
+`/validate`, `/email-text`, `/airports` and `/airports/{icao}` share a per-user in-memory sliding window (`rate_limit.LookupRateLimiter`, 600 per 10 minutes): 429 + `Retry-After` when over, skipped in dev mode. In memory because these endpoints write nothing to count over; it is per process, which is exact with the single uvicorn worker the image runs, and resets on restart.
 
 ### `POST /email-text`
 Returns localized email subject and body text for a form submission. Used by the iOS app to pre-populate the mail composer. Returns both English and local-language versions (based on the airport's country). Templates are defined per-language in `registry.py` (DEFAULT_EMAIL_TEMPLATES) and can be overridden per-mapping.
