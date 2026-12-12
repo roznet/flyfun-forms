@@ -1,5 +1,6 @@
 package aero.flyfun.forms.ui.people
 
+import aero.flyfun.forms.ui.common.NoPersonalizedLearning
 import aero.flyfun.forms.ui.common.SecureScreen
 import androidx.compose.material3.AlertDialog
 import androidx.activity.compose.BackHandler
@@ -625,16 +626,24 @@ fun DocumentEditScreen(
                     )
                 }
             }
-            OutlinedTextField(
-                value = number,
-                // Upper-cased on save, not per keystroke: rewriting the text under
-                // the keyboard breaks its composing span and drops characters.
-                onValueChange = { number = it },
-                label = { Text(stringResource(R.string.people_document_number)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Not masked - it has to be checked against the document - but
+            // kept out of the keyboard's suggestions and learning (audit N16).
+            NoPersonalizedLearning {
+                OutlinedTextField(
+                    value = number,
+                    // Upper-cased on save, not per keystroke: rewriting the text under
+                    // the keyboard breaks its composing span and drops characters.
+                    onValueChange = { number = it },
+                    label = { Text(stringResource(R.string.people_document_number)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters,
+                        autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Ascii,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             OutlinedTextField(
                 value = country,
                 onValueChange = { if (it.length <= 3) country = it.uppercase() },
