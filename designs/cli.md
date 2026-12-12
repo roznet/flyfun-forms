@@ -61,6 +61,8 @@ python -m flightforms.cli trip \
 - **Stdlib only:** No external HTTP library. Uses urllib for simplicity and zero dependencies.
 - **CSV for people data:** Simple, universal format. Easy to maintain in any spreadsheet app.
 - **API tokens, not OAuth:** CLI doesn't need a browser. Admin provisions tokens offline.
+- **Server-suggested filenames are untrusted:** the `Content-Disposition` name is reduced to its last path component and `[A-Za-z0-9_.-]` (leading dots dropped); an empty or dot-only result falls back to `<date>_<airport>_<form>.<ext>`. Files are only ever written inside the output directory.
+- **Plain-HTTP warning:** `--url http://…` to anything but loopback prints a warning on stderr (the API key and passenger data would travel unencrypted). It doesn't refuse, so a LAN dev server still works.
 
 ## References
 
