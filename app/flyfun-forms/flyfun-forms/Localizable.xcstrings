@@ -5535,6 +5535,29 @@
           }
         }
       }
+    },
+    "This page isn't on the form's site, so it wasn't filled." : {
+      "comment" : "Web form banner when the page has left the airport's own site",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Seite gehört nicht zur Website des Formulars und wurde daher nicht ausgefüllt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esta página no está en el sitio del formulario, así que no se ha rellenado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cette page n'est pas sur le site du formulaire : elle n'a pas été remplie."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
