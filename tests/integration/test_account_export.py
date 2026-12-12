@@ -18,6 +18,7 @@ from flyfun_common.db.models import (
     ApiTokenRow,
     Base,
     CostLedgerRow,
+    SignupEventRow,
     UserPreferencesRow,
     UserRow,
 )
@@ -94,6 +95,11 @@ def _seed(db: Session, uid: str) -> None:
     db.add(CostLedgerRow(
         user_id=uid, service="flyfun-weather", action=f"weather-action-{uid}", cost=0.5,
     ))
+    db.add(SignupEventRow(
+        ip=f"192.0.2.{USERS.index(uid) + 1}", email=f"{uid}@example.invalid",
+        email_domain="example.invalid", provider="google", outcome="created",
+        user_id=uid,
+    ))
 
 
 def _secrets(uid: str) -> list[str]:
@@ -146,6 +152,12 @@ def test_export_returns_own_rows_as_a_download(client):
     assert cost["service"] == "flyfun-forms"
     assert cost["metadata_json"] == {"airport": "ZZZZ", "form": "form-test-user-a"}
 
+    [signup] = body["signupEvents"]
+    assert signup["email"] == "test-user-a@example.invalid"
+    assert signup["ip"] == "192.0.2.1"
+    assert signup["outcome"] == "created"
+    assert signup["created_at"].endswith("+00:00")
+
 
 def test_export_leaves_out_every_excluded_field(client):
     body = _export(client, "test-user-a").json()
@@ -157,6 +169,7 @@ def test_export_leaves_out_every_excluded_field(client):
         "oauth_refresh_tokens": body["oauthGrants"],
         "oauth_authorization_codes": body["oauthPendingCodes"],
         "cost_ledger": body["formCosts"],
+        "signup_events": body["signupEvents"],
     }
     assert set(sections) == set(account_export._EXCLUDE) == account_export.EXPORTED_TABLES
     for table, rows in sections.items():
@@ -246,6 +259,13 @@ def test_every_table_deletion_empties_is_in_the_export(client, engine):
     # The other user is untouched.
     assert _rows_for(engine, "test-user-b")["usage"] == 2
 
+    # signup_events outlives the account (library retention) but loses the email.
+    with engine.connect() as conn:
+        emails = conn.execute(
+            text("SELECT email FROM signup_events WHERE user_id = :uid"), {"uid": "test-user-a"}
+        ).scalars().all()
+    assert emails == [""]
+
 
 # Every column of every exported table, as of this change. A column added to a
 # model (e.g. by a flyfun-common upgrade) fails here until it is either
@@ -272,6 +292,10 @@ EXPECTED_COLUMNS = {
     "cost_ledger": {
         "id", "user_id", "service", "action", "cost", "metadata_json", "created_at",
         "category", "description", "detail_json", "reference_id",
+    },
+    "signup_events": {
+        "id", "created_at", "ip", "email", "email_domain", "provider", "outcome",
+        "reason", "user_id",
     },
 }
 
