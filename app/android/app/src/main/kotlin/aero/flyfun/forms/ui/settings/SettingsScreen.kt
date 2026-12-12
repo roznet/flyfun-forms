@@ -37,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import java.io.File
 
 /**
@@ -228,6 +230,7 @@ fun SettingsScreen(
     exportPassphrase?.let { passphrase ->
         AlertDialog(
             onDismissRequest = { exportPassphrase = null },
+            properties = SecureDialog,
             title = { Text(stringResource(R.string.settings_passphrase)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -280,6 +283,7 @@ fun SettingsScreen(
 
         is TransferState.Exported -> AlertDialog(
             onDismissRequest = onDismiss,
+            properties = if (state.passphrase != null) SecureDialog else DialogProperties(),
             title = { Text(if (state.passphrase != null) stringResource(R.string.settings_passphrase) else stringResource(R.string.settings_export_ready)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -308,6 +312,7 @@ fun SettingsScreen(
             var password by remember { mutableStateOf("") }
             AlertDialog(
                 onDismissRequest = onDismiss,
+                properties = SecureDialog,
                 title = { Text(stringResource(R.string.settings_passphrase)) },
                 text = {
                     OutlinedTextField(
@@ -360,3 +365,6 @@ fun SettingsScreen(
         else -> Unit
     }
 }
+
+/** A dialog showing a passphrase: kept out of screenshots and Recents (audit N15). */
+private val SecureDialog = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)

@@ -1,5 +1,6 @@
 package aero.flyfun.forms.ui.people
 
+import aero.flyfun.forms.ui.common.SecureScreen
 import androidx.compose.material3.AlertDialog
 import androidx.activity.compose.BackHandler
 import aero.flyfun.forms.R
@@ -342,6 +343,7 @@ fun PersonEditScreen(
     /** Null for a person not stored yet. */
     onDelete: (() -> Unit)? = null,
 ) {
+    SecureScreen()
     val existing = initial?.person
     val id = remember { existing?.id ?: UUID.randomUUID().toString() }
     var firstName by remember(existing) { mutableStateOf(existing?.firstName.orEmpty()) }
@@ -570,6 +572,7 @@ fun DocumentEditScreen(
     onDelete: () -> Unit,
     onBack: () -> Unit,
 ) {
+    SecureScreen()
     var docType by remember(initial) { mutableStateOf(initial.docType) }
     var number by remember(initial) { mutableStateOf(initial.docNumber) }
     var country by remember(initial) { mutableStateOf(initial.issuingCountry.orEmpty()) }

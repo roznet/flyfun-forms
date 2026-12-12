@@ -37,6 +37,10 @@ class MainActivity : ComponentActivity() {
         // bar icons follow the theme, light or dark.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // The Recents thumbnail would show whatever screen was last open -
+        // a passenger list, a passport. Screenshots by the pilot are
+        // unaffected; the passport screens add FLAG_SECURE (SecureScreen).
+        setRecentsScreenshotEnabled(false)
         tokens = TokenStore(this)
         api = ApiClient(tokens)
         auth = AuthService(this, api, tokens)

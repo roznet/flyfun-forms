@@ -1,5 +1,7 @@
 package aero.flyfun.forms.ui.people
 
+import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.compose.material3.ModalBottomSheetProperties
 import aero.flyfun.forms.R
 import aero.flyfun.forms.data.PersonEntity
 import aero.flyfun.forms.logic.MRZFormat
@@ -58,7 +60,12 @@ fun ScanResultSheet(
     val duplicate = decision.duplicate
     val scannedName = "${result.givenNames} ${result.surname}".trim()
 
-    ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    // Its own window, so secure in its own right: it shows the scanned passport.
+    ModalBottomSheet(
+        onDismissRequest = onCancel,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
+    ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
