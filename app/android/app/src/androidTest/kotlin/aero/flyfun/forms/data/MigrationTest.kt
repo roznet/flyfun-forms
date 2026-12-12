@@ -49,7 +49,7 @@ class MigrationTest {
         // Opened through Room, so the entity mapping is checked as well as the SQL.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.databaseBuilder(context, FlyFunDatabase::class.java, dbName)
-            .addMigrations(FlyFunDatabase.MIGRATION_1_2)
+            .addMigrations(FlyFunDatabase.MIGRATION_1_2, FlyFunDatabase.MIGRATION_2_3)
             .build()
         try {
             val flight = db.flightDao().byId("f1")
