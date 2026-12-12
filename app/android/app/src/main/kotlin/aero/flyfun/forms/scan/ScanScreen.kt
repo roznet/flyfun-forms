@@ -1,5 +1,6 @@
 package aero.flyfun.forms.scan
 
+import aero.flyfun.forms.ui.common.SecureScreen
 import aero.flyfun.forms.R
 import aero.flyfun.forms.logic.MRZScanResult
 import android.Manifest
@@ -65,6 +66,8 @@ import java.util.concurrent.Executors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanScreen(onScanned: (MRZScanResult) -> Unit, onBack: () -> Unit) {
+    // The camera view is a live passport page.
+    SecureScreen()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()

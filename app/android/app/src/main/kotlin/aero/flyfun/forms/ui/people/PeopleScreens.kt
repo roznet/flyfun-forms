@@ -1,5 +1,7 @@
 package aero.flyfun.forms.ui.people
 
+import aero.flyfun.forms.ui.common.NoPersonalizedLearning
+import aero.flyfun.forms.ui.common.SecureScreen
 import androidx.compose.material3.AlertDialog
 import androidx.activity.compose.BackHandler
 import aero.flyfun.forms.R
@@ -342,6 +344,7 @@ fun PersonEditScreen(
     /** Null for a person not stored yet. */
     onDelete: (() -> Unit)? = null,
 ) {
+    SecureScreen()
     val existing = initial?.person
     val id = remember { existing?.id ?: UUID.randomUUID().toString() }
     var firstName by remember(existing) { mutableStateOf(existing?.firstName.orEmpty()) }
@@ -570,6 +573,7 @@ fun DocumentEditScreen(
     onDelete: () -> Unit,
     onBack: () -> Unit,
 ) {
+    SecureScreen()
     var docType by remember(initial) { mutableStateOf(initial.docType) }
     var number by remember(initial) { mutableStateOf(initial.docNumber) }
     var country by remember(initial) { mutableStateOf(initial.issuingCountry.orEmpty()) }
@@ -622,16 +626,24 @@ fun DocumentEditScreen(
                     )
                 }
             }
-            OutlinedTextField(
-                value = number,
-                // Upper-cased on save, not per keystroke: rewriting the text under
-                // the keyboard breaks its composing span and drops characters.
-                onValueChange = { number = it },
-                label = { Text(stringResource(R.string.people_document_number)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Not masked - it has to be checked against the document - but
+            // kept out of the keyboard's suggestions and learning (audit N16).
+            NoPersonalizedLearning {
+                OutlinedTextField(
+                    value = number,
+                    // Upper-cased on save, not per keystroke: rewriting the text under
+                    // the keyboard breaks its composing span and drops characters.
+                    onValueChange = { number = it },
+                    label = { Text(stringResource(R.string.people_document_number)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters,
+                        autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Ascii,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             OutlinedTextField(
                 value = country,
                 onValueChange = { if (it.length <= 3) country = it.uppercase() },

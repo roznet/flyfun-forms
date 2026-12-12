@@ -1,6 +1,16 @@
 package aero.flyfun.forms.ui.settings
 
 import aero.flyfun.forms.R
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.text.KeyboardOptions
+import aero.flyfun.forms.ui.common.NoPersonalizedLearning
 import aero.flyfun.forms.auth.SignInProvider
 import aero.flyfun.forms.ui.common.SignInButtons
 import aero.flyfun.forms.logic.SpokenLanguages
@@ -12,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import java.io.File
 
 /**
@@ -228,15 +239,15 @@ fun SettingsScreen(
     exportPassphrase?.let { passphrase ->
         AlertDialog(
             onDismissRequest = { exportPassphrase = null },
+            properties = SecureDialog,
             title = { Text(stringResource(R.string.settings_passphrase)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.settings_choose_passphrase_message))
-                    OutlinedTextField(
+                    PassphraseField(
                         value = passphrase,
                         onValueChange = { exportPassphrase = it },
-                        label = { Text(stringResource(R.string.settings_passphrase)) },
-                        singleLine = true,
+                        label = stringResource(R.string.settings_passphrase),
                     )
                     TextButton(onClick = { exportPassphrase = suggestPassphrase() }) {
                         Text(stringResource(R.string.settings_suggest_another))
@@ -280,14 +291,15 @@ fun SettingsScreen(
 
         is TransferState.Exported -> AlertDialog(
             onDismissRequest = onDismiss,
+            properties = if (state.passphrase != null) SecureDialog else DialogProperties(),
             title = { Text(if (state.passphrase != null) stringResource(R.string.settings_passphrase) else stringResource(R.string.settings_export_ready)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.passphrase != null) {
                         Text(stringResource(R.string.settings_passphrase_instructions))
-                        SelectionContainer {
-                            Text(state.passphrase, style = MaterialTheme.typography.titleMedium)
-                        }
+                        // Not selectable: a copied passphrase would sit on the
+                        // clipboard, readable by keyboards and clipboard apps.
+                        Text(state.passphrase, style = MaterialTheme.typography.titleMedium)
                     } else {
                         Text(stringResource(R.string.settings_file_ready_not_encrypted, state.file.name))
                     }
@@ -308,13 +320,13 @@ fun SettingsScreen(
             var password by remember { mutableStateOf("") }
             AlertDialog(
                 onDismissRequest = onDismiss,
+                properties = SecureDialog,
                 title = { Text(stringResource(R.string.settings_passphrase)) },
                 text = {
-                    OutlinedTextField(
+                    PassphraseField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text(stringResource(R.string.settings_passphrase_from_other_device)) },
-                        singleLine = true,
+                        label = stringResource(R.string.settings_passphrase_from_other_device),
                     )
                 },
                 confirmButton = {
@@ -358,5 +370,40 @@ fun SettingsScreen(
         )
 
         else -> Unit
+    }
+}
+
+/** A dialog showing a passphrase: kept out of screenshots and Recents (audit N15). */
+private val SecureDialog = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
+
+/**
+ * A passphrase: hidden unless the pilot shows it, and never learnt by the
+ * keyboard (audit N16).
+ */
+@Composable
+private fun PassphraseField(value: String, onValueChange: (String) -> Unit, label: String) {
+    var visible by remember { mutableStateOf(false) }
+    NoPersonalizedLearning {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            singleLine = true,
+            visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+            ),
+            trailingIcon = {
+                IconButton(onClick = { visible = !visible }) {
+                    Icon(
+                        if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = stringResource(
+                            if (visible) R.string.settings_hide_passphrase else R.string.settings_show_passphrase,
+                        ),
+                    )
+                }
+            },
+        )
     }
 }

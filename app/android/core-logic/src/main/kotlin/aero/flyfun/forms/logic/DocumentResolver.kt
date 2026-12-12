@@ -152,4 +152,25 @@ object DocumentResolver {
         if (document != null && document.docNumber.isNotEmpty()) result += document.docNumber
         return result
     }
+
+    /**
+     * [chosenDocNumbers] without the numbers no live document holds any more.
+     *
+     * A flight keeps passport numbers by value, so without this a deleted
+     * passenger's number would live on in every flight that picked it - and
+     * travel in every export.
+     */
+    fun keepingHeld(chosenDocNumbers: List<String>, held: Set<String>): List<String> =
+        chosenDocNumbers.filter { it in held }.distinct()
+
+    /**
+     * [chosenDocNumbers] after a document's number was corrected from [from]
+     * to [to]: the choice follows the document, and a blank [to] drops it.
+     */
+    fun renamingChoice(chosenDocNumbers: List<String>, from: String, to: String): List<String> {
+        if (from.isEmpty() || from !in chosenDocNumbers) return chosenDocNumbers
+        val result = chosenDocNumbers.filterNot { it == from }.toMutableList()
+        if (to.isNotEmpty() && to !in result) result += to
+        return result
+    }
 }

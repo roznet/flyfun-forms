@@ -19,6 +19,20 @@ object FormFiles {
 
     val SHARE_GRACE: Duration = Duration.ofMinutes(15)
 
+    /**
+     * How long the plaintext GDPR export outlives the share that returned
+     * (audit D12). Not zero: a share target that runs in its own task hands
+     * control back before it has read the file.
+     */
+    val PLAINTEXT_SHARE_GRACE: Duration = Duration.ofSeconds(10)
+
+    /**
+     * The unencrypted JSON export: every person and passport in clear. It is
+     * deleted as soon as it has been saved or shared, and when its dialog is
+     * closed, rather than waiting for [purge].
+     */
+    fun isPlaintextExport(file: File): Boolean = file.extension.equals("json", ignoreCase = true)
+
     fun dir(cacheDir: File): File = File(cacheDir, "forms").apply { mkdirs() }
 
     /** Delete every file last written more than [olderThan] ago; [Duration.ZERO] clears them all. */

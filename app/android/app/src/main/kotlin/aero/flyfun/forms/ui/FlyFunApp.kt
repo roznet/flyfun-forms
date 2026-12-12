@@ -8,7 +8,9 @@ import aero.flyfun.forms.auth.TokenStore
 import aero.flyfun.forms.data.AircraftEntity
 import aero.flyfun.forms.data.FlightEntity
 import aero.flyfun.forms.data.FlightRepository
+import aero.flyfun.forms.data.FileTooLargeException
 import aero.flyfun.forms.data.FlyFunDatabase
+import aero.flyfun.forms.data.readImport
 import aero.flyfun.forms.data.PeopleRepository
 import aero.flyfun.forms.data.PersonEntity
 import aero.flyfun.forms.data.PersonWithDocuments
@@ -117,6 +119,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -169,6 +172,7 @@ private class Deletions(
         resources.getString(R.string.app_deleted, person.displayName.ifBlank { resources.getString(R.string.app_deleted_person) }),
         { people.deletePerson(person.id) },
         { people.restorePerson(person.id) },
+        { people.purgeDeletedPerson(person.id) },
     )
 
     fun aircraft(aircraft: AircraftEntity) = delete(
@@ -183,13 +187,32 @@ private class Deletions(
         { flights.restoreFlight(flight.id) },
     )
 
-    private fun delete(message: String, remove: suspend () -> Unit, restore: suspend () -> Unit) {
+    /**
+     * [purge] runs once Undo is gone - dismissed, timed out, replaced by the
+     * next delete, or its screen torn down - and blanks what the tombstone no
+     * longer needs (audit N4). A process killed before then is caught by the
+     * purge at the next start (MainActivity).
+     */
+    private fun delete(
+        message: String,
+        remove: suspend () -> Unit,
+        restore: suspend () -> Unit,
+        purge: suspend () -> Unit = {},
+    ) {
         scope.launch {
             remove()
-            // One Undo at a time: a second delete replaces the first's offer.
-            snackbar.currentSnackbarData?.dismiss()
-            val result = snackbar.showSnackbar(message, actionLabel = resources.getString(R.string.app_undo), duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) restore()
+            var restored = false
+            try {
+                // One Undo at a time: a second delete replaces the first's offer.
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(message, actionLabel = resources.getString(R.string.app_undo), duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) {
+                    restore()
+                    restored = true
+                }
+            } finally {
+                if (!restored) withContext(NonCancellable) { runCatching { purge() } }
+            }
         }
     }
 }
@@ -228,7 +251,7 @@ fun FlyFunApp(
     val repositories = remember {
         val db = FlyFunDatabase.get(context)
         Triple(
-            RoomPeopleRepository(db.personDao(), db.travelDocumentDao()),
+            RoomPeopleRepository(db.personDao(), db.travelDocumentDao(), db.scrubDao()),
             RoomFlightRepository(db.flightDao(), db.aircraftDao()),
             db,
         )
@@ -982,14 +1005,10 @@ private fun PeopleList(
         scope.launch {
             // Off the main thread: a cloud provider may download the file here.
             val text = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-                }.getOrNull()
+                runCatching { context.contentResolver.readImport(uri).decodeToString() }
             }
-            if (text == null) {
-                vm.reportCsv(context.getString(R.string.app_import_failed), context.getString(R.string.app_could_not_read_file))
-            } else {
-                vm.importCsv(text)
+            text.onSuccess { vm.importCsv(it) }.onFailure {
+                vm.reportCsv(context.getString(R.string.app_import_failed), context.getString(importReadError(it)))
             }
         }
     }
@@ -1157,10 +1176,15 @@ private fun SignInScreen(notice: String?, onSignIn: (SignInProvider) -> Unit, on
  * FileUriExposedException since API 24, and this one is well above that.
  */
 private fun shareFile(context: Context, file: File) {
+    shareIntent(context, file)?.let(context::startActivity)
+}
+
+/** The share sheet for [file], or null (and a toast) when it has been cleared already. */
+private fun shareIntent(context: Context, file: File): Intent? {
     // Cleared after a while in the background (FormFiles); regenerating is one tap.
     if (!file.exists()) {
         android.widget.Toast.makeText(context, context.getString(R.string.app_file_cleared), android.widget.Toast.LENGTH_LONG).show()
-        return
+        return null
     }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -1168,7 +1192,7 @@ private fun shareFile(context: Context, file: File) {
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, context.getString(R.string.app_share_file, file.name)))
+    return Intent.createChooser(intent, context.getString(R.string.app_share_file, file.name))
 }
 
 
@@ -1244,9 +1268,10 @@ private fun androidx.navigation.NavGraphBuilder.settingsRoute(
             uri ?: return@rememberLauncherForActivityResult
             scope.launch {
                 val bytes = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    runCatching { context.contentResolver.readImport(uri) }
                 }
-                if (bytes != null) vm.previewImport(bytes)
+                bytes.onSuccess { vm.previewImport(it) }
+                    .onFailure { vm.fail(context.getString(importReadError(it))) }
             }
         }
 
@@ -1266,6 +1291,7 @@ private fun androidx.navigation.NavGraphBuilder.settingsRoute(
                     }
                     val message = if (ok) R.string.settings_file_saved else R.string.app_could_not_write_file
                     android.widget.Toast.makeText(context, context.getString(message), android.widget.Toast.LENGTH_SHORT).show()
+                    if (ok) vm.saved(file)
                 }
             }
         }
@@ -1275,6 +1301,16 @@ private fun androidx.navigation.NavGraphBuilder.settingsRoute(
         val saveJson = androidx.activity.compose.rememberLauncherForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"), onSaved,
         )
+
+        // Shared for a result only to learn when the share is over, so the
+        // plaintext export can be deleted (DataTransferViewModel.shared).
+        var sharing by rememberSaveable { mutableStateOf<String?>(null) }
+        val share = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+        ) {
+            sharing?.let { vm.shared(File(it)) }
+            sharing = null
+        }
 
         SettingsScreen(
             state = state,
@@ -1291,7 +1327,12 @@ private fun androidx.navigation.NavGraphBuilder.settingsRoute(
                 }
             },
             onConfirmImport = { vm.confirmImport() },
-            onShare = { shareFile(context, it) },
+            onShare = { file ->
+                shareIntent(context, file)?.let {
+                    sharing = file.path
+                    share.launch(it)
+                }
+            },
             onSave = { file ->
                 if (!file.exists()) {
                     android.widget.Toast.makeText(context, context.getString(R.string.app_file_cleared), android.widget.Toast.LENGTH_LONG).show()
@@ -1324,6 +1365,10 @@ private fun androidx.navigation.NavGraphBuilder.settingsRoute(
         )
     }
 }
+
+/** What to tell the pilot when a picked file could not be read in. */
+private fun importReadError(error: Throwable): Int =
+    if (error is FileTooLargeException) R.string.app_file_too_large else R.string.app_could_not_read_file
 
 /**
  * The system browser rather than a Custom Tab: a page to read, not a flow to

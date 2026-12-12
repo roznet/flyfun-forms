@@ -182,7 +182,7 @@ class DataTransferTest {
         }
         assertEquals(1, target.travelDocumentDao().forPerson(personId).size)
 
-        RoomPeopleRepository(source.personDao(), source.travelDocumentDao()).deletePerson(personId)
+        RoomPeopleRepository(source.personDao(), source.travelDocumentDao(), source.scrubDao()).deletePerson(personId)
         val second = DataTransfer(source).exportPlain("test")
         val (document, summary) = incoming.preview(second.toByteArray(), null)
         // The document's tombstone travels in the file, not a live passport.

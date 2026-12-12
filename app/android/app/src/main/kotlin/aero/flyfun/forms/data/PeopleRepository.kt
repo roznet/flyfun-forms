@@ -21,7 +21,18 @@ interface PeopleRepository {
     suspend fun saveDocument(document: TravelDocumentEntity)
     suspend fun deletePerson(id: String)
     suspend fun restorePerson(id: String)
+
+    /**
+     * Blank a deleted person's details, and their documents', once Undo is no
+     * longer on offer; see [ScrubDao].
+     */
+    suspend fun purgeDeletedPerson(id: String)
+
+    /** Deletes and scrubs at once: deleting a document has no Undo. */
     suspend fun deleteDocument(id: String)
+
+    /** The numbers of these people's live documents, to carry a flight's choices forward. */
+    suspend fun liveDocNumbers(personIds: Collection<String>): Set<String>
 
     /**
      * The document to use for this person at this airport: the one picked for
@@ -43,6 +54,7 @@ interface PeopleRepository {
 class RoomPeopleRepository(
     private val people: PersonDao,
     private val documents: TravelDocumentDao,
+    private val scrub: ScrubDao,
 ) : PeopleRepository {
 
     override fun observePeople(): Flow<List<PersonWithDocuments>> = people.observeAll()
@@ -52,14 +64,26 @@ class RoomPeopleRepository(
     override suspend fun save(person: PersonEntity) =
         people.upsert(person.copy(updatedAt = Instant.now()))
 
-    override suspend fun saveDocument(document: TravelDocumentEntity) =
-        documents.upsert(document.copy(updatedAt = Instant.now()))
+    override suspend fun saveDocument(document: TravelDocumentEntity) {
+        val now = Instant.now()
+        val before = documents.byId(document.id)
+        documents.upsert(document.copy(updatedAt = now))
+        // A corrected number: flights that picked the old one follow it.
+        if (before != null && before.docNumber != document.docNumber) {
+            scrub.renameChoice(before.docNumber, document.docNumber, now)
+        }
+    }
 
     override suspend fun deletePerson(id: String) = people.softDeleteWithDocuments(id, Instant.now())
 
     override suspend fun restorePerson(id: String) = people.restoreWithDocuments(id, Instant.now())
 
-    override suspend fun deleteDocument(id: String) = documents.softDelete(id, Instant.now())
+    override suspend fun purgeDeletedPerson(id: String) = scrub.purgePerson(id, Instant.now())
+
+    override suspend fun deleteDocument(id: String) = scrub.deleteDocument(id, Instant.now())
+
+    override suspend fun liveDocNumbers(personIds: Collection<String>): Set<String> =
+        personIds.flatMap { documents.forPerson(it) }.map { it.docNumber }.filter { it.isNotEmpty() }.toSet()
 
     override suspend fun resolveDocument(
         personId: String,

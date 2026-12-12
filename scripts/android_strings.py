@@ -11,7 +11,11 @@ folder lacks, so a partly translated language shows English for the gaps
 rather than failing.
 
 Writes ``res/values-{fr,de,es}/strings.xml``; never edit those by hand, they are
-overwritten. Run it after adding or rewording strings, and commit the result:
+overwritten. Strings with no iOS counterpart (Android-only screens and
+wording) are translated by hand in ``res/values-{fr,de,es}/strings_android.xml``,
+which this script never writes; a name translated there is skipped here, so
+the two files never define the same resource. Run it after adding or
+rewording strings, and commit the result:
 
     python scripts/android_strings.py
 
@@ -107,6 +111,14 @@ def load_android() -> tuple[dict[str, str], dict[str, dict[str, str]]]:
     return strings, plurals
 
 
+def hand_translated(language: str) -> set[str]:
+    """Names translated by hand in values-{language}/strings_android.xml."""
+    path = RES / f"values-{language}" / "strings_android.xml"
+    if not path.exists():
+        return set()
+    return {element.get("name") for element in ET.parse(path).getroot()}
+
+
 def main() -> None:
     catalogue = json.loads(CATALOGUE.read_text(encoding="utf-8"))["strings"]
     by_shape: dict[str, dict] = {}
@@ -121,6 +133,7 @@ def main() -> None:
 
     strings, plurals = load_android()
     for language in LANGUAGES:
+        manual = hand_translated(language)
         lines = [
             '<?xml version="1.0" encoding="utf-8"?>',
             "<!-- Written by scripts/android_strings.py from the iOS Localizable.xcstrings. Do not edit. -->",
@@ -128,6 +141,8 @@ def main() -> None:
         ]
         found = 0
         for name, english in strings.items():
+            if name in manual:
+                continue
             entry = lookup(english)
             local = entry and entry["localizations"].get(language)
             value = local and unit(local)
@@ -139,6 +154,8 @@ def main() -> None:
                 lines.append(f'    <string name="{name}">{android_escape(converted)}</string>')
                 found += 1
         for name, forms in plurals.items():
+            if name in manual:
+                continue
             english = forms.get("other", "")
             entry = lookup(english)
             local = entry and entry["localizations"].get(language)

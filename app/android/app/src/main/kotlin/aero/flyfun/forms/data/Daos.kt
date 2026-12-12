@@ -115,6 +115,9 @@ interface TravelDocumentDao {
     @Query("SELECT * FROM travel_document WHERE personId = :personId AND deletedAt IS NULL")
     suspend fun forPerson(personId: String): List<TravelDocumentEntity>
 
+    @Query("SELECT * FROM travel_document WHERE id = :id")
+    suspend fun byId(id: String): TravelDocumentEntity?
+
     @Upsert
     suspend fun upsert(document: TravelDocumentEntity)
 

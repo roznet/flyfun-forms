@@ -3,6 +3,8 @@ package aero.flyfun.forms.logic
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.time.Duration
+import java.time.Instant
 
 /**
  * The "move my data" interchange format.
@@ -125,6 +127,35 @@ data class FlightRecord(
     override val deletedAt: String? = null,
 ) : InterchangeRecord
 
+/**
+ * What a deleted record looks like in a file: its id and when it was deleted,
+ * nothing else. Same shape iOS writes for a `DeletedRecord`
+ * (`{ "id", "updatedAt": deletedAt, "deletedAt" }`, the kind's required
+ * fields filled from `deletedAt`), so a deleted passenger's name, birth date
+ * or passport number never travels in an export. The merge reads only `id`,
+ * `updatedAt` and `deletedAt` from a tombstone.
+ */
+object Tombstones {
+    fun person(id: String, deletedAt: String) =
+        PersonRecord(id = id, updatedAt = deletedAt, deletedAt = deletedAt)
+
+    /** `personId` is required by the format; a tombstone names no person. */
+    fun travelDocument(id: String, deletedAt: String) =
+        TravelDocumentRecord(id = id, personId = "", updatedAt = deletedAt, deletedAt = deletedAt)
+
+    fun aircraft(id: String, deletedAt: String) =
+        AircraftRecord(id = id, updatedAt = deletedAt, deletedAt = deletedAt)
+
+    fun trip(id: String, deletedAt: String) =
+        TripRecord(id = id, createdAt = deletedAt, updatedAt = deletedAt, deletedAt = deletedAt)
+
+    fun flight(id: String, deletedAt: String) =
+        FlightRecord(
+            id = id, departureInstant = deletedAt, arrivalInstant = deletedAt,
+            updatedAt = deletedAt, deletedAt = deletedAt,
+        )
+}
+
 /** Not versioned per-row: membership travels with its flight. */
 @Serializable
 data class FlightPersonRecord(
@@ -220,7 +251,39 @@ object InterchangeMerge {
         return MergeOutcome(insert, update, remove, unchanged)
     }
 
-    fun summarise(local: LocalSnapshot, document: InterchangeDocument): MergeSummary {
+    /**
+     * How far ahead of this device's clock a file's timestamp may be (audit
+     * D11). A little skew between two phones is normal; a record stamped next
+     * year would win every merge until then, and a tombstone stamped in the
+     * future would delete whatever the other device does in the meantime.
+     */
+    val MAX_FUTURE_SKEW: Duration = Duration.ofDays(1)
+
+    /**
+     * [document] with every `updatedAt`/`deletedAt` more than [MAX_FUTURE_SKEW]
+     * ahead of [now] clamped to [now]. Clamped rather than refused, so a file
+     * from a phone with a wrong clock still imports - it just cannot outrank
+     * edits made after the import. Same rule as iOS.
+     */
+    fun clampingFutureTimestamps(document: InterchangeDocument, now: Instant = Instant.now()): InterchangeDocument {
+        val limit = now.plus(MAX_FUTURE_SKEW)
+        val nowText = now.toString()
+        fun clamp(value: String): String =
+            runCatching { Instant.parse(value) }.getOrNull()?.takeIf { it > limit }?.let { nowText } ?: value
+        fun clamp(value: String?): String? = value?.let { clamp(it) }
+        return document.copy(
+            people = document.people.map { it.copy(updatedAt = clamp(it.updatedAt), deletedAt = clamp(it.deletedAt)) },
+            travelDocuments = document.travelDocuments.map {
+                it.copy(updatedAt = clamp(it.updatedAt), deletedAt = clamp(it.deletedAt))
+            },
+            aircraft = document.aircraft.map { it.copy(updatedAt = clamp(it.updatedAt), deletedAt = clamp(it.deletedAt)) },
+            trips = document.trips.map { it.copy(updatedAt = clamp(it.updatedAt), deletedAt = clamp(it.deletedAt)) },
+            flights = document.flights.map { it.copy(updatedAt = clamp(it.updatedAt), deletedAt = clamp(it.deletedAt)) },
+        )
+    }
+
+    fun summarise(local: LocalSnapshot, file: InterchangeDocument, now: Instant = Instant.now()): MergeSummary {
+        val document = clampingFutureTimestamps(file, now)
         val flights = merge(local.flights, document.flights)
         // Membership is not independently versioned - it rides with its flight,
         // and only for flights this merge is actually going to write.

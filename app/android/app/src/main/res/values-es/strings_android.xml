@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android-only strings with no iOS counterpart, translated by hand.
+  scripts/android_strings.py never writes this file and skips these names.
+-->
+<resources>
+    <string name="settings_delete_account_footer">Elimina definitivamente su cuenta de FlyFun, la que usa para iniciar sesión en todas las apps de FlyFun (también FlyFun Weather), y sus registros de uso en el servidor. Las personas, aeronaves, vuelos y viajes permanecen en este teléfono: use Eliminar todos los datos para borrarlos.</string>
+    <string name="settings_delete_account_confirm_message">Elimina su cuenta de FlyFun y sus registros de uso en el servidor. Es la misma cuenta para todas las apps de FlyFun, como FlyFun Weather, así que ya no podrá iniciar sesión en ninguna de ellas con esta cuenta. No se puede deshacer.\n\nLas personas, aeronaves, vuelos y viajes permanecen en este teléfono. Para borrarlos también, use Eliminar todos los datos.</string>
+    <string name="settings_show_passphrase">Mostrar frase de contraseña</string>
+    <string name="settings_hide_passphrase">Ocultar frase de contraseña</string>
+    <string name="webform_not_secure">La dirección de este formulario no es segura (https), así que no se ha abierto.</string>
+    <string name="webform_other_site">Sin rellenar: esta página no está en %1$s.</string>
+    <string name="app_file_too_large">Este archivo es demasiado grande para importarlo.</string>
+</resources>

@@ -181,3 +181,85 @@ class InterchangeTimestampTest {
         assertTrue(!InterchangeMerge.isNewer("2026-09-19T18:00:12Z", "2026-09-19T18:00:12Z"))
     }
 }
+
+class InterchangeTombstoneTest {
+    private val deleted = "2026-09-19T10:00:00Z"
+
+    @Test
+    fun `a tombstone carries no personal details`() {
+        val doc = InterchangeDocument(
+            exportedAt = deleted,
+            people = listOf(Tombstones.person("p1", deleted)),
+            travelDocuments = listOf(Tombstones.travelDocument("d1", deleted)),
+        )
+        val text = InterchangeMerge.encode(doc)
+        val person = InterchangeMerge.decode(text).people.single()
+        assertEquals("", person.firstName)
+        assertEquals("", person.lastName)
+        assertEquals(null, person.dateOfBirth)
+        assertEquals(deleted, person.updatedAt)
+        assertEquals(deleted, person.deletedAt)
+        val document = InterchangeMerge.decode(text).travelDocuments.single()
+        assertEquals("", document.docNumber)
+        assertEquals("", document.personId)
+        assertEquals(null, document.expiryDate)
+        assertEquals(null, document.issuingCountry)
+    }
+
+    @Test
+    fun `a tombstone still removes the newer-deleted local record`() {
+        val local = listOf(PersonRecord(id = "p1", firstName = "Sample", updatedAt = "2026-09-01T10:00:00Z"))
+        val out = InterchangeMerge.merge(local, listOf(Tombstones.person("p1", deleted)))
+        assertEquals(1, out.remove.size)
+        val flights = InterchangeMerge.merge(
+            listOf(FlightRecord(id = "f1", departureInstant = deleted, arrivalInstant = deleted, updatedAt = "2026-09-01T10:00:00Z")),
+            listOf(Tombstones.flight("f1", deleted)),
+        )
+        assertEquals(1, flights.remove.size)
+    }
+}
+
+/** Audit D11: a file cannot plant timestamps far in the future. */
+class InterchangeFutureTimestampTest {
+    private val now = java.time.Instant.parse("2026-12-12T12:00:00Z")
+    private val farFuture = "2099-01-01T00:00:00Z"
+
+    @Test
+    fun `a far-future updatedAt is clamped to now and loses to a later local edit`() {
+        val doc = InterchangeDocument(
+            exportedAt = now.toString(),
+            people = listOf(PersonRecord(id = "a", firstName = "File", updatedAt = farFuture)),
+        )
+        val local = InterchangeMerge.LocalSnapshot(people = listOf(PersonRecord(id = "a", updatedAt = "2026-12-01T00:00:00Z")))
+        val written = InterchangeMerge.summarise(local, doc, now).people.update.single()
+        assertEquals(now.toString(), written.updatedAt)
+
+        // After the import, an edit made tomorrow wins over the re-imported file.
+        val later = InterchangeMerge.LocalSnapshot(people = listOf(PersonRecord(id = "a", updatedAt = "2026-12-13T00:00:00Z")))
+        assertEquals(1, InterchangeMerge.summarise(later, doc, now).people.unchanged)
+    }
+
+    @Test
+    fun `a far-future tombstone is clamped too`() {
+        val doc = InterchangeDocument(
+            exportedAt = now.toString(),
+            travelDocuments = listOf(Tombstones.travelDocument("d", farFuture)),
+        )
+        val clamped = InterchangeMerge.clampingFutureTimestamps(doc, now).travelDocuments.single()
+        assertEquals(now.toString(), clamped.updatedAt)
+        assertEquals(now.toString(), clamped.deletedAt)
+    }
+
+    @Test
+    fun `ordinary clock skew is left alone`() {
+        val soon = now.plusSeconds(3600).toString()
+        val doc = InterchangeDocument(
+            exportedAt = now.toString(),
+            flights = listOf(FlightRecord(id = "f", departureInstant = farFuture, arrivalInstant = farFuture, updatedAt = soon)),
+        )
+        val flight = InterchangeMerge.clampingFutureTimestamps(doc, now).flights.single()
+        assertEquals(soon, flight.updatedAt)
+        // Only the bookkeeping timestamps: a flight may well depart in the future.
+        assertEquals(farFuture, flight.departureInstant)
+    }
+}

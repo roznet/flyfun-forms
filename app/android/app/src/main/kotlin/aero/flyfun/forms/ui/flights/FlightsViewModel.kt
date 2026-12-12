@@ -385,6 +385,7 @@ class FlightsViewModel(
         val from = source.flight
         val zone = airports?.timeZone(from.originICAO)
         val (departure, arrival) = NextOccurrence.of(from.departureInstant, from.arrivalInstant, Instant.now(), zone)
+        val chosen = carriedChoices(from.chosenDocNumbers, source.crew + source.passengers)
         edit { draft ->
             draft.copy(
                 flight = draft.flight.copy(
@@ -398,7 +399,7 @@ class FlightsViewModel(
                     observations = from.observations,
                     reasonForVisit = from.reasonForVisit,
                     responsiblePersonId = from.responsiblePersonId,
-                    chosenDocNumbers = from.chosenDocNumbers,
+                    chosenDocNumbers = chosen,
                 ),
                 aircraft = source.aircraft,
                 crew = source.crew,
@@ -579,9 +580,20 @@ class FlightsViewModel(
             contact = from.contact,
             reasonForVisit = from.reasonForVisit,
             responsiblePersonId = from.responsiblePersonId,
-            chosenDocNumbers = from.chosenDocNumbers,
+            chosenDocNumbers = carriedChoices(from.chosenDocNumbers, current.crew + current.passengers),
         )
         show(current.copy(flight = shape(from, common), isNew = true), unsaved = true)
+    }
+
+    /**
+     * The document choices a copied flight keeps: only numbers a live
+     * document of someone on board still holds, so a deleted passport's
+     * number is not copied forward from flight to flight.
+     */
+    private suspend fun carriedChoices(chosen: List<String>?, onBoard: List<PersonEntity>): List<String>? {
+        if (chosen.isNullOrEmpty()) return null
+        val held = people.liveDocNumbers(onBoard.map { it.id })
+        return DocumentResolver.keepingHeld(chosen, held).ifEmpty { null }
     }
 
     /**

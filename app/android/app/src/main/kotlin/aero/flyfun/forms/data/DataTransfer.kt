@@ -8,6 +8,7 @@ import aero.flyfun.forms.logic.InterchangeDocument
 import aero.flyfun.forms.logic.InterchangeMerge
 import aero.flyfun.forms.logic.MergeSummary
 import aero.flyfun.forms.logic.PersonRecord
+import aero.flyfun.forms.logic.Tombstones
 import aero.flyfun.forms.logic.TravelDocumentRecord
 import aero.flyfun.forms.logic.TripExtras
 import aero.flyfun.forms.logic.TripRecord
@@ -32,17 +33,19 @@ class DataTransfer(private val db: FlyFunDatabase) {
         // the record quietly comes back on the next import.
         val people = db.personDao().allIncludingDeleted()
         val flights = db.flightDao().allIncludingDeleted()
+        val liveFlightIds = flights.filter { it.deletedAt == null }.mapTo(mutableSetOf()) { it.id }
         return InterchangeDocument(
             exportedAt = Instant.now().toString(),
             exportedBy = aero.flyfun.forms.logic.ExportedBy("android", appVersion),
-            people = people.map { it.toRecord() },
-            travelDocuments = db.travelDocumentDao().allIncludingDeleted().map { it.toRecord() },
-            aircraft = db.aircraftDao().allIncludingDeleted().map { it.toRecord() },
-            trips = db.tripDao().allIncludingDeleted().map { it.toRecord() },
-            flights = flights.map { it.toRecord() },
-            flightPeople = db.flightDao().allMemberships().map {
-                FlightPersonRecord(it.flightId, it.personId, it.role, it.seatOrder)
-            },
+            people = people.map { it.toExportRecord() },
+            travelDocuments = db.travelDocumentDao().allIncludingDeleted().map { it.toExportRecord() },
+            aircraft = db.aircraftDao().allIncludingDeleted().map { it.toExportRecord() },
+            trips = db.tripDao().allIncludingDeleted().map { it.toExportRecord() },
+            flights = flights.map { it.toExportRecord() },
+            // A deleted flight's crew list goes with it: its tombstone is enough.
+            flightPeople = db.flightDao().allMemberships()
+                .filter { it.flightId in liveFlightIds }
+                .map { FlightPersonRecord(it.flightId, it.personId, it.role, it.seatOrder) },
         )
     }
 
@@ -102,6 +105,14 @@ class DataTransfer(private val db: FlyFunDatabase) {
         (summary.flights.insert + summary.flights.update).forEach { flights.upsert(it.toEntity()) }
         summary.flights.remove.forEach { flights.softDelete(it.id, Instant.parse(it.deletedAt)) }
 
+        // What the file deleted keeps no personal details here either, and no
+        // flight keeps a deleted document's number (ScrubDao).
+        val scrub = db.scrubDao()
+        summary.people.remove.forEach { scrub.scrubPerson(it.id); scrub.scrubDocumentsOf(it.id) }
+        summary.travelDocuments.remove.forEach { scrub.scrubDocument(it.id) }
+        scrub.clearDeletedFlightChoices()
+        scrub.pruneFlightChoices(Instant.now())
+
         // Every flight this import writes takes the file's crew and passengers
         // wholesale - including none: a role the file lists nobody in is
         // emptied, not left holding whoever was there before. Same as iOS.
@@ -124,6 +135,22 @@ class DataTransfer(private val db: FlyFunDatabase) {
 }
 
 // --- Entity <-> record. Instants are ISO with Z; calendar days stay plain dates. ---
+
+// Export: a deleted row goes out as a bare tombstone, never with its details.
+internal fun PersonEntity.toExportRecord() =
+    deletedAt?.let { Tombstones.person(id, it.toString()) } ?: toRecord()
+
+internal fun TravelDocumentEntity.toExportRecord() =
+    deletedAt?.let { Tombstones.travelDocument(id, it.toString()) } ?: toRecord()
+
+internal fun AircraftEntity.toExportRecord() =
+    deletedAt?.let { Tombstones.aircraft(id, it.toString()) } ?: toRecord()
+
+internal fun TripEntity.toExportRecord() =
+    deletedAt?.let { Tombstones.trip(id, it.toString()) } ?: toRecord()
+
+internal fun FlightEntity.toExportRecord() =
+    deletedAt?.let { Tombstones.flight(id, it.toString()) } ?: toRecord()
 
 private fun PersonEntity.toRecord() = PersonRecord(
     id = id, firstName = firstName, lastName = lastName,

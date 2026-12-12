@@ -203,4 +203,21 @@ class DocumentResolverTest {
             DocumentResolver.resolve(docs, "LFAC", chosenDocNumbers = listOf("NOT-HERS"))?.docNumber,
         )
     }
+
+    @Test
+    fun `keepingHeld drops numbers no live document holds`() {
+        val kept = DocumentResolver.keepingHeld(listOf("FR-1", "GONE-2", "GB-1", "FR-1"), setOf("FR-1", "GB-1"))
+        assertEquals(listOf("FR-1", "GB-1"), kept)
+        assertEquals(emptyList<String>(), DocumentResolver.keepingHeld(listOf("GONE-2"), emptySet()))
+    }
+
+    @Test
+    fun `renamingChoice follows a corrected number`() {
+        assertEquals(listOf("OTHER-9", "FR-2"), DocumentResolver.renamingChoice(listOf("FR-1", "OTHER-9"), "FR-1", "FR-2"))
+        // A blank new number drops the choice; one not chosen leaves the list alone.
+        assertEquals(listOf("OTHER-9"), DocumentResolver.renamingChoice(listOf("FR-1", "OTHER-9"), "FR-1", ""))
+        assertEquals(listOf("OTHER-9"), DocumentResolver.renamingChoice(listOf("OTHER-9"), "FR-1", "FR-2"))
+        // No duplicate when the new number is already chosen.
+        assertEquals(listOf("FR-2"), DocumentResolver.renamingChoice(listOf("FR-1", "FR-2"), "FR-1", "FR-2"))
+    }
 }

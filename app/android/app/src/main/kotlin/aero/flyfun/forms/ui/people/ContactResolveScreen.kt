@@ -1,5 +1,6 @@
 package aero.flyfun.forms.ui.people
 
+import aero.flyfun.forms.ui.common.SecureScreen
 import aero.flyfun.forms.R
 import aero.flyfun.forms.data.PersonEntity
 import aero.flyfun.forms.logic.ContactImport
@@ -58,6 +59,7 @@ fun ContactResolveScreen(
     onResult: (PersonEntity) -> Unit,
     onCancel: () -> Unit,
 ) {
+    SecureScreen()
     BackHandler(onBack = onCancel)
     var phone by rememberSaveable { mutableStateOf(contact.phones.firstOrNull().orEmpty()) }
     var email by rememberSaveable { mutableStateOf(contact.emails.firstOrNull().orEmpty()) }
