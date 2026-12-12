@@ -122,7 +122,11 @@ struct FlightDraftTests {
         flight.passengers = [passenger]
         flight.observations = "Weekend trip"
         flight.reasonForVisit = "Maintenance"
-        flight.chosenDocNumbers = ["TEST-DOC-1"]
+        let document = TravelDocument(docType: "Passport", docNumber: "TEST-DOC-1")
+        document.person = pilot
+        context.insert(document)
+        // A number no one on board holds any more is not carried forward.
+        flight.chosenDocNumbers = ["TEST-DOC-1", "TEST-DOC-GONE"]
         flight.responsiblePerson = pilot
         context.insert(flight)
 

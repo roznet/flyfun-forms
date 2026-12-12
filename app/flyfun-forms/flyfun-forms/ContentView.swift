@@ -286,7 +286,7 @@ struct SettingsView: View {
                     Text(errorMessage)
                         .foregroundStyle(.red)
                 } else {
-                    Text("Deletes your FlightForms account and its usage records on the server. People, aircraft, flights and trips stay on this device and in iCloud.")
+                    Text("Deletes your FlyFun account and its usage records on the server. It is the same account for all FlyFun apps, such as FlyFun Weather. People, aircraft, flights and trips stay on this device and in iCloud.")
                 }
             }
 
@@ -328,7 +328,7 @@ struct SettingsView: View {
                 Task { await deleteAccount() }
             }
         } message: {
-            Text("This permanently deletes your FlightForms account and its usage records on the server. It cannot be undone. People, aircraft, flights and trips stay on this device and in iCloud: use Delete All Data to remove them.")
+            Text("This permanently deletes your FlyFun account and its usage records on the server. It is the account you use for all FlyFun apps, such as FlyFun Weather: you will no longer be able to sign in to any of them with it. It cannot be undone. People, aircraft, flights and trips stay on this device and in iCloud: use Delete All Data to remove them.")
         }
     }
 

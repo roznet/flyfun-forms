@@ -9,6 +9,7 @@ from flyfun_common.db import current_user_id
 from ..airport_resolver import AirportResolver
 from ..registry import MappingRegistry
 from .models import EmailTextRequest, EmailTextResponse
+from .rate_limit import enforce_lookup_rate
 
 router = APIRouter()
 
@@ -22,7 +23,9 @@ def configure(registry: MappingRegistry, resolver: AirportResolver):
     _resolver = resolver
 
 
-@router.post("/email-text", response_model=EmailTextResponse)
+@router.post(
+    "/email-text", response_model=EmailTextResponse, dependencies=[Depends(enforce_lookup_rate)]
+)
 def email_text(
     request: EmailTextRequest,
     user_id: str = Depends(current_user_id),

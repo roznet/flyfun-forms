@@ -12,6 +12,15 @@ def pytest_addoption(parser):
         help="Regenerate snapshot golden files instead of comparing",
     )
 
+@pytest.fixture(scope="session", autouse=True)
+def _trusted_test_host():
+    """TestClient sends `Host: testserver`; the app's TrustedHostMiddleware
+    must accept it. Tests of the default host list unset this themselves."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("ALLOWED_HOSTS", "testserver")
+        yield
+
+
 from flightforms.api.models import (
     AircraftData,
     ConnectingFlightData,

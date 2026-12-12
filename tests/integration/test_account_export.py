@@ -1,8 +1,10 @@
 """GET /account/export (GDPR Art. 20, server half).
 
 Runs in production auth mode against a real SQLite database, authenticating
-with real `ff_` API tokens, so the user scoping is the one the server uses and
-not a dependency override. All data is self-describing dummy data.
+with real session JWTs (what the browser cookie and the apps' Bearer carry), so
+the user scoping is the one the server uses and not a dependency override.
+`ff_` API tokens are refused (first-party session only). All data is
+self-describing dummy data.
 """
 
 from __future__ import annotations
@@ -13,11 +15,13 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from flyfun_common.auth import create_token
 from flyfun_common.db import get_engine, reset_engine
 from flyfun_common.db.models import (
     ApiTokenRow,
     Base,
     CostLedgerRow,
+    SignupEventRow,
     UserPreferencesRow,
     UserRow,
 )
@@ -29,6 +33,7 @@ from flightforms.api import account_export
 from flightforms.db.models import AppBase, Usage
 
 USERS = ("test-user-a", "test-user-b")
+SECRET = "test-secret-key-for-account-export"
 
 
 def _token(uid: str) -> str:
@@ -38,7 +43,7 @@ def _token(uid: str) -> str:
 @pytest.fixture
 def engine(monkeypatch, tmp_path):
     monkeypatch.setenv("ENVIRONMENT", "production")
-    monkeypatch.setenv("JWT_SECRET", "test-secret-key-for-account-export")
+    monkeypatch.setenv("JWT_SECRET", SECRET)
     reset_engine()
     eng = get_engine(f"sqlite:///{tmp_path / 'export-test.db'}")
     Base.metadata.create_all(eng)
@@ -94,6 +99,11 @@ def _seed(db: Session, uid: str) -> None:
     db.add(CostLedgerRow(
         user_id=uid, service="flyfun-weather", action=f"weather-action-{uid}", cost=0.5,
     ))
+    db.add(SignupEventRow(
+        ip=f"192.0.2.{USERS.index(uid) + 1}", email=f"{uid}@example.invalid",
+        email_domain="example.invalid", provider="google", outcome="created",
+        user_id=uid,
+    ))
 
 
 def _secrets(uid: str) -> list[str]:
@@ -110,13 +120,21 @@ def _secrets(uid: str) -> list[str]:
     ]
 
 
+def _session(uid: str) -> dict[str, str]:
+    jwt = create_token(uid, f"{uid}@example.invalid", f"Display Name {uid}", SECRET)
+    return {"Authorization": f"Bearer {jwt}"}
+
+
 def _export(client, uid: str):
-    return client.get("/account/export", headers={"Authorization": f"Bearer {_token(uid)}"})
+    return client.get("/account/export", headers=_session(uid))
 
 
 # ── Content ──────────────────────────────────────────────────────────────────
 
 def test_export_returns_own_rows_as_a_download(client):
+    # Use the API token once, so its last_used_at is set.
+    ff = {"Authorization": f"Bearer {_token('test-user-a')}"}
+    assert client.get("/airports", headers=ff).status_code == 200
     resp = _export(client, "test-user-a")
     assert resp.status_code == 200
     assert resp.headers["content-disposition"] == (
@@ -137,7 +155,7 @@ def test_export_returns_own_rows_as_a_download(client):
 
     [token] = body["apiTokens"]
     assert token["name"] == "token-name-test-user-a"
-    assert token["last_used_at"] is not None  # this request authenticated with it
+    assert token["last_used_at"] is not None  # the /airports call above used it
 
     assert [g["client_id"] for g in body["oauthGrants"]] == ["client-test-user-a"]
     assert [c["client_id"] for c in body["oauthPendingCodes"]] == ["client-test-user-a"]
@@ -145,6 +163,12 @@ def test_export_returns_own_rows_as_a_download(client):
     [cost] = body["formCosts"]
     assert cost["service"] == "flyfun-forms"
     assert cost["metadata_json"] == {"airport": "ZZZZ", "form": "form-test-user-a"}
+
+    [signup] = body["signupEvents"]
+    assert signup["email"] == "test-user-a@example.invalid"
+    assert signup["ip"] == "192.0.2.1"
+    assert signup["outcome"] == "created"
+    assert signup["created_at"].endswith("+00:00")
 
 
 def test_export_leaves_out_every_excluded_field(client):
@@ -157,6 +181,7 @@ def test_export_leaves_out_every_excluded_field(client):
         "oauth_refresh_tokens": body["oauthGrants"],
         "oauth_authorization_codes": body["oauthPendingCodes"],
         "cost_ledger": body["formCosts"],
+        "signup_events": body["signupEvents"],
     }
     assert set(sections) == set(account_export._EXCLUDE) == account_export.EXPORTED_TABLES
     for table, rows in sections.items():
@@ -193,6 +218,22 @@ def test_unauthenticated_is_401(client):
 def test_unknown_token_is_401(client):
     resp = client.get("/account/export", headers={"Authorization": "Bearer ff_not-a-real-token"})
     assert resp.status_code == 401
+
+
+def test_api_token_is_refused(client):
+    """An ff_ token, even the user's own unscoped one, can't pull the export."""
+    resp = client.get("/account/export", headers={"Authorization": f"Bearer {_token('test-user-a')}"})
+    assert resp.status_code == 403
+    assert "test-user-a@example.invalid" not in resp.text
+
+
+def test_cookie_session_is_accepted(client):
+    jwt = create_token("test-user-a", "a@example.invalid", "A", SECRET)
+    client.cookies.set("flyfun_auth", jwt)
+    try:
+        assert client.get("/account/export").json()["user"]["id"] == "test-user-a"
+    finally:
+        client.cookies.clear()
 
 
 # ── Coverage: export mirrors deletion ────────────────────────────────────────
@@ -234,7 +275,7 @@ def test_every_table_deletion_empties_is_in_the_export(client, engine):
     """Run the real DELETE /auth/account (forms' hook + flyfun-common's own
     deletes) and check that each table it empties is exported."""
     before = _rows_for(engine, "test-user-a")
-    resp = client.delete("/auth/account", headers={"Authorization": f"Bearer {_token('test-user-a')}"})
+    resp = client.delete("/auth/account", headers=_session("test-user-a"))
     assert resp.status_code == 204
     after = _rows_for(engine, "test-user-a")
 
@@ -245,6 +286,13 @@ def test_every_table_deletion_empties_is_in_the_export(client, engine):
 
     # The other user is untouched.
     assert _rows_for(engine, "test-user-b")["usage"] == 2
+
+    # signup_events outlives the account (library retention) but loses the email.
+    with engine.connect() as conn:
+        emails = conn.execute(
+            text("SELECT email FROM signup_events WHERE user_id = :uid"), {"uid": "test-user-a"}
+        ).scalars().all()
+    assert emails == [""]
 
 
 # Every column of every exported table, as of this change. A column added to a
@@ -272,6 +320,10 @@ EXPECTED_COLUMNS = {
     "cost_ledger": {
         "id", "user_id", "service", "action", "cost", "metadata_json", "created_at",
         "category", "description", "detail_json", "reference_id",
+    },
+    "signup_events": {
+        "id", "created_at", "ip", "email", "email_domain", "provider", "outcome",
+        "reason", "user_id",
     },
 }
 

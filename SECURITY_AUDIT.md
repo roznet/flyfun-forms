@@ -1,6 +1,6 @@
 # Security Audit Report: FlightForms (fixed findings)
 
-Security audits were run on 2026-03-11 and 2026-10-02. Their scope was the Python backend (FastAPI), the deploy and CI config, the iOS/macOS app, the Android app, and the shared `flyfun-common` library that the backend and apps use for auth, with a focus on protecting passport and travel-document data and the shared FlyFun account. This file lists the findings that are fixed and deployed. Open findings are tracked privately and are added here once fixed and deployed; privacy-relevant ones are listed in [`legal/GDPR.md`](./legal/GDPR.md).
+Security audits were run on 2026-03-11, 2026-10-02 and 2026-12-12. Their scope was the Python backend (FastAPI), the deploy and CI config, the iOS/macOS app, the Android app, and the shared `flyfun-common` library that the backend and apps use for auth, with a focus on protecting passport and travel-document data and the shared FlyFun account. This file lists the findings that are fixed and deployed. Open findings are tracked privately and are added here once fixed and deployed; privacy-relevant ones are listed in [`legal/GDPR.md`](./legal/GDPR.md).
 
 To report a vulnerability, see [`SECURITY.md`](./SECURITY.md).
 
@@ -16,7 +16,17 @@ The server keeps no passport or passenger data: it fills a form from the request
 
 | ID | Severity | Finding | Fixed |
 |----|----------|---------|-------|
+| N1 | High | Magic-link sign-in could resolve to a different account (unescaped `LIKE` wildcards, accent-insensitive collation). Forms does not mount magic-link sign-in, but shares the account. | `flyfun-common` 0.6.8 |
+| N2 | High | An API-token scope that an app had not registered was given full access there. Scopes are now deny-by-default. | `flyfun-common` 0.6.9 |
+| N3 | High | Script injection on the OAuth server's redirect pages through a client's `redirect_uri` (not mounted on forms). | `flyfun-common` 0.6.8 |
 | N5 | High | The suggested "Move my data" passphrase is short by design; users can set their own. | Accepted (2026-10-03) |
+| N6 | Medium | Sliding-session renewal could revive a session revoked by "log out everywhere". | `flyfun-common` 0.6.9 |
+| N8 | Medium | A malformed date of birth could reach the server log through an error traceback. Dates are now validated, and unhandled errors are logged without their message. | `56f8f25` (2026-10-03) |
+| N9 | Medium | No request body size limit. Now capped at 1 MB in Caddy and in the app. | `56f8f25`, `739c383` (2026-10-03) |
+| N11 | Low-Med | The legacy native sign-in branch returned the session token in the callback URL. Removed. | `flyfun-common` 0.6.9 |
+| N12 | Low | The container port was published on all interfaces, bypassing Caddy. Now loopback only. | `739c383` (2026-10-03) |
+
+Library fixes are deployed with forms on `flyfun-common` 0.6.16 (verified 2026-12-12).
 
 ---
 

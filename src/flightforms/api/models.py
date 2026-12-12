@@ -6,14 +6,17 @@ from datetime import date
 from pydantic import BaseModel, field_validator, model_validator
 from typing import Optional, Union
 
-_ICAO_RE = re.compile(r"^[A-Z]{4}$")
-_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_TIME_RE = re.compile(r"^\d{2}:\d{2}$")
+# Used with fullmatch: `$` alone would let a trailing newline through, and `\d`
+# matches non-ASCII digits.
+_ICAO_RE = re.compile(r"[A-Z]{4}")
+_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+# A real 24-hour clock time, so "99:99" is a 422 here rather than a 500 in a filler.
+_TIME_RE = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 
 
 def _validate_icao(v: str) -> str:
     v = v.upper()
-    if not _ICAO_RE.match(v):
+    if not _ICAO_RE.fullmatch(v):
         raise ValueError("Invalid ICAO code")
     return v
 
@@ -22,7 +25,7 @@ def _validate_date(v: str) -> str:
     # The message never includes the value: dates of birth go through here,
     # and an unvalidated one used to reach the fillers' strptime, whose
     # ValueError (value included) ended up in the server log.
-    if not _DATE_RE.match(v):
+    if not _DATE_RE.fullmatch(v):
         raise ValueError("Date must be YYYY-MM-DD")
     try:
         date.fromisoformat(v)
@@ -37,8 +40,8 @@ def _validate_optional_date(v: Optional[str]) -> Optional[str]:
 
 
 def _validate_time(v: str) -> str:
-    if not _TIME_RE.match(v):
-        raise ValueError("Time must be HH:MM")
+    if not _TIME_RE.fullmatch(v):
+        raise ValueError("Time must be a valid HH:MM (00:00-23:59)")
     return v
 
 

@@ -14,7 +14,8 @@ import Foundation
 /// - `remove(_:)` when the flow that uses the file has finished with it;
 /// - `sweep(olderThan:)` before each new form, for hand-offs that outlive the
 ///   sheet (macOS Open / Reveal in Finder / sharing services, macOS mail);
-/// - `removeAll()` at launch and on Delete All Data.
+/// - `sweep(olderThan: backgroundGrace)` when the app leaves the foreground;
+/// - `removeAll()` at launch, when the macOS app quits, and on Delete All Data.
 struct GeneratedFormFiles {
     let root: URL
 
@@ -25,6 +26,10 @@ struct GeneratedFormFiles {
     /// How long a handed-off form may stay before the next generation sweeps
     /// it: long enough for Preview, Mail or AirDrop to have read it.
     static let handOffGrace: TimeInterval = 15 * 60
+
+    /// Age past which a form is swept when the app leaves the foreground: an
+    /// app it was handed to has had time to read it.
+    static let backgroundGrace: TimeInterval = 5 * 60
 
     /// Form types the server returns. Only used to clear files that builds
     /// before `tmp/forms/` wrote straight into the temp directory.
@@ -37,7 +42,12 @@ struct GeneratedFormFiles {
         // The server's name, but never a path: a "/" would escape the directory.
         let safeName = filename.replacingOccurrences(of: "/", with: "_")
         let url = directory.appendingPathComponent(["", ".", ".."].contains(safeName) ? "form" : safeName)
+        #if os(iOS)
+        // Unreadable while the device is locked.
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
         try data.write(to: url, options: .atomic)
+        #endif
         return url
     }
 

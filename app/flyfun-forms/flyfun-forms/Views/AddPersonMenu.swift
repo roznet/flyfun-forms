@@ -113,14 +113,18 @@ private struct AddPersonFlows: ViewModifier {
             .onChange(of: imageOCR.status) { _, newStatus in
                 if newStatus == .success, let result = imageOCR.result {
                     scanProcessingResult = MRZResultProcessor.process(result, context: .standalone, modelContext: modelContext)
-                } else if newStatus == .noMRZFound {
+                } else if newStatus == .noMRZFound || newStatus == .tooLarge {
                     showNoMRZAlert = true
                 }
             }
             .alert("No Document Found", isPresented: $showNoMRZAlert) {
                 Button("OK") {}
             } message: {
-                Text("No machine-readable zone (MRZ) was found in the file. Try a clearer image or PDF of the passport page.")
+                if imageOCR.status == .tooLarge {
+                    Text("This file is too large to scan.")
+                } else {
+                    Text("No machine-readable zone (MRZ) was found in the file. Try a clearer image or PDF of the passport page.")
+                }
             }
             #endif
             .sheet(item: $importedContact, onDismiss: deliverPendingPerson) { contact in

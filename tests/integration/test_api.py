@@ -165,6 +165,7 @@ class TestGenerate:
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "application/pdf"
         assert "filename=" in resp.headers.get("content-disposition", "")
+        assert resp.headers["cache-control"] == "no-store"
         assert len(resp.content) > 100
 
     def test_generate_french_customs(self, client):
@@ -243,6 +244,7 @@ class TestWebForms:
         plan = resp.json()
         assert plan["url"] == "https://egtf.redatlas.co.uk/public/bookout?embedded=true"
         assert {"name": "Registration", "value": "ZZ-TST", "type": "text"} in plan["fields"]
+        assert resp.headers["cache-control"] == "no-store"
 
     def test_prefill_wrong_direction(self, client):
         resp = client.post("/prefill", json=self._body(origin="ZZZZ", destination="EGTF"))

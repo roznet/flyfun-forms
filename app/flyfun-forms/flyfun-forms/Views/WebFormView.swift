@@ -132,13 +132,48 @@ struct WebFormWebView {
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            // Our own cancel of a navigation to another site, not a failure.
+            let nsError = error as NSError
+            if nsError.code == NSURLErrorCancelled
+                || (nsError.domain == "WebKitErrorDomain" && nsError.code == 102) { return }
             onStatus(.failed(error.localizedDescription))
+        }
+
+        // The page stays on the form's own site: the pilot's details are only
+        // ever put into that site. A link or redirect to anywhere else in the
+        // main frame opens in the system browser instead; frames inside the
+        // page (captcha, maps) load as they are.
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction
+        ) async -> WKNavigationActionPolicy {
+            let url = navigationAction.request.url
+            let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+            if !mainFrame || WebFormOrigin.isFormSite(url, of: plan.url) || url?.scheme == "about" {
+                return .allow
+            }
+            if let url, url.scheme == "https" || url.scheme == "http" {
+                Self.openExternally(url)
+            }
+            return .cancel
+        }
+
+        private static func openExternally(_ url: URL) {
+            #if os(iOS)
+            UIApplication.shared.open(url)
+            #else
+            NSWorkspace.shared.open(url)
+            #endif
         }
 
         private func fill() {
             guard let webView,
                   let planData = try? JSONEncoder().encode(plan),
                   let planJSON = String(data: planData, encoding: .utf8) else { return }
+            guard WebFormOrigin.isFormSite(webView.url, of: plan.url) else {
+                onStatus(.failed(String(localized: "This page isn't on the form's site, so it wasn't filled.")))
+                return
+            }
             webView.evaluateJavaScript("(\(WebFormFiller.script))(\(planJSON))") { [weak self] result, error in
                 guard let self else { return }
                 if let error {
@@ -179,6 +214,16 @@ extension WebFormWebView: NSViewRepresentable {
     }
 }
 #endif
+
+/// Which pages a fill plan may be applied to: https, on the plan's own host.
+enum WebFormOrigin {
+    static func isFormSite(_ url: URL?, of planURL: URL) -> Bool {
+        guard let url, url.scheme?.lowercased() == "https",
+              let host = url.host()?.lowercased(), !host.isEmpty,
+              let planHost = planURL.host()?.lowercased() else { return false }
+        return host == planHost
+    }
+}
 
 /// The script that applies a fill plan to the page. It is generic: all it
 /// knows is "find the input with this name, give it this value", so a form

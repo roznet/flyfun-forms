@@ -55,6 +55,10 @@ extension ModelContext {
             insert(DeletedRecord(uuid: uuid, kind: T.recordKind, deletedAt: date))
         }
         delete(record)
+        // Flights that chose this document must not keep its number.
+        if let document = record as? TravelDocument {
+            forgetChosenDocNumber(document.docNumber, of: document)
+        }
     }
 }
 
@@ -143,20 +147,8 @@ enum StableRecords {
     /// `defaults`. Local to this device on purpose: the point is how long
     /// *this* store has seen the document without its person.
     static func deleteOrphanDocuments(in context: ModelContext, defaults: UserDefaults) throws {
-        let stored = defaults.dictionary(forKey: orphanFirstSeenKey) as? [String: Date] ?? [:]
-        var firstSeen: [UUID: Date] = [:]
-        for (key, date) in stored {
-            if let uuid = UUID(uuidString: key) { firstSeen[uuid] = date }
-        }
-        defer {
-            if firstSeen.isEmpty {
-                defaults.removeObject(forKey: orphanFirstSeenKey)
-            } else {
-                var updated: [String: Date] = [:]
-                for (uuid, date) in firstSeen { updated[uuid.uuidString] = date }
-                defaults.set(updated, forKey: orphanFirstSeenKey)
-            }
-        }
+        var firstSeen = UUIDDates.load(orphanFirstSeenKey, from: defaults)
+        defer { UUIDDates.store(firstSeen, as: orphanFirstSeenKey, in: defaults) }
         try deleteOrphanDocuments(in: context, firstSeen: &firstSeen)
     }
 
