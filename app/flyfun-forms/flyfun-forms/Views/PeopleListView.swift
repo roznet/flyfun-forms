@@ -232,15 +232,25 @@ struct CSVExportDocument: FileDocument {
         }
 
         let csv = rows.map { row in
-            row.map { field in
-                if field.contains(",") || field.contains("\"") || field.contains("\n") {
-                    return "\"\(field.replacingOccurrences(of: "\"", with: "\"\""))\""
-                }
-                return field
-            }.joined(separator: ",")
+            row.map(Self.csvField).joined(separator: ",")
         }.joined(separator: "\n")
 
         self.csvData = Data(csv.utf8)
+    }
+
+    /// One cell, quoted when needed. A cell a spreadsheet would read as a
+    /// formula (leading `=`, `+`, `-`, `@`, tab or carriage return) gets a
+    /// leading `'` so it opens as text.
+    static func csvField(_ field: String) -> String {
+        var value = field
+        if let first = value.unicodeScalars.first, "=+-@\t\r".unicodeScalars.contains(first) {
+            value = "'" + value
+        }
+        // By scalar: "\r\n" is one Character, so `contains("\n")` misses it.
+        if value.unicodeScalars.contains(where: { ",\"\n\r".unicodeScalars.contains($0) }) {
+            return "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\""
+        }
+        return value
     }
 
     init(configuration: ReadConfiguration) throws {

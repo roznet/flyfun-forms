@@ -22,3 +22,31 @@ struct WebFormOriginTests {
         #expect(!WebFormOrigin.isFormSite(nil, of: plan))
     }
 }
+
+@Suite("CSV export cells")
+struct CSVFieldTests {
+    @Test("Plain cells are unchanged")
+    func plain() {
+        #expect(CSVExportDocument.csvField("Zztest") == "Zztest")
+        #expect(CSVExportDocument.csvField("") == "")
+        #expect(CSVExportDocument.csvField("1990-01-01") == "1990-01-01")
+    }
+
+    @Test("Cells a spreadsheet would run as a formula start with a quote")
+    func formulas() {
+        #expect(CSVExportDocument.csvField("=1+1") == "'=1+1")
+        #expect(CSVExportDocument.csvField("+1") == "'+1")
+        #expect(CSVExportDocument.csvField("-1") == "'-1")
+        #expect(CSVExportDocument.csvField("@SUM(A1)") == "'@SUM(A1)")
+        #expect(CSVExportDocument.csvField("\tx") == "'\tx")
+        #expect(CSVExportDocument.csvField("\rx") == "\"'\rx\"")
+        #expect(CSVExportDocument.csvField("=A1,B1") == "\"'=A1,B1\"")
+    }
+
+    @Test("Separators and quotes are still quoted")
+    func quoting() {
+        #expect(CSVExportDocument.csvField("a,b") == "\"a,b\"")
+        #expect(CSVExportDocument.csvField("say \"hi\"") == "\"say \"\"hi\"\"\"")
+        #expect(CSVExportDocument.csvField("a\r\nb") == "\"a\r\nb\"")
+    }
+}
