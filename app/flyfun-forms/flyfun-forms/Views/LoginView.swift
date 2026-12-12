@@ -8,6 +8,9 @@ struct LoginView: View {
 
     @State private var isSigningIn = false
     @State private var errorMessage: String?
+    /// Nonce of the Sign in with Apple request in flight: its hash goes in the
+    /// request, the raw value to the server, which checks they match.
+    @State private var appleNonce: AppleSignInNonce?
 
     private var authService: FlyFunAuthService {
         FlyFunAuthService(config: .init(
@@ -42,7 +45,13 @@ struct LoginView: View {
 
             VStack(spacing: 12) {
                 SignInWithAppleButton(.signIn) { request in
+                    // Fails only if the system CSPRNG does (the library logs it); the
+                    // request then goes without a nonce, which the server accepts until
+                    // APPLE_SIGNIN_REQUIRE_NONCE is set. The request can't be cancelled here.
+                    let nonce = try? AppleSignInNonce.generate()
+                    appleNonce = nonce
                     request.requestedScopes = [.fullName, .email]
+                    request.nonce = nonce?.hashed
                 } onCompletion: { result in
                     Task { await handleAppleSignIn(result) }
                 }
@@ -75,14 +84,14 @@ struct LoginView: View {
     private func handleAppleSignIn(_ result: Result<ASAuthorization, Error>) async {
         isSigningIn = true
         errorMessage = nil
-        defer { isSigningIn = false }
+        defer { isSigningIn = false; appleNonce = nil }
         do {
             let authorization = try result.get()
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
                 errorMessage = String(localized: "Unexpected credential type.")
                 return
             }
-            let token = try await authService.exchangeAppleCredential(credential)
+            let token = try await authService.exchangeAppleCredential(credential, nonce: appleNonce)
             appState.signIn(token: token)
         } catch {
             if (error as? ASAuthorizationError)?.code != .canceled {

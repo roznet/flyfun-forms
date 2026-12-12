@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/roznet/flyfun-common",
       "state" : {
-        "revision" : "0b142dc7b6ea9f7b29d3e3423d8e2898b5063726",
-        "version" : "0.6.5"
+        "revision" : "9bbafd7c3b100ae1aebd21666ccc98ced226d2b6",
+        "version" : "0.6.18"
       }
     },
     {
