@@ -46,6 +46,7 @@
     <string name="app_import_failed">Import Failed</string>
     <string name="app_export_failed">Export Failed</string>
     <string name="app_could_not_read_file">Could not read that file.</string>
+    <string name="app_file_too_large">That file is too large to import.</string>
     <string name="app_could_not_write_file">Could not write that file.</string>
     <string name="app_people_exported">People exported</string>
     <string name="app_file_cleared">That file has been cleared. Generate it again.</string>

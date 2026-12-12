@@ -25,12 +25,14 @@
     <string name="settings_export_unencrypted_json">Export unencrypted JSON</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="settings_delete_account">Delete account</string>
-    <string name="settings_delete_account_footer">Permanently deletes your FlightForms account and its usage records on the server. People, aircraft, flights and trips stay on this phone - use Delete all data to remove them.</string>
+    <string name="settings_delete_account_footer">Permanently deletes your FlyFun account, the one you sign in with in every FlyFun app (FlyFun Weather too), and its usage records on the server. People, aircraft, flights and trips stay on this phone - use Delete all data to remove them.</string>
     <string name="settings_not_signed_in">Not signed in</string>
     <string name="settings_not_signed_in_footer">Sign in to load each airport\'s forms and generate them. Your people, aircraft and flights stay on this device either way.</string>
-    <string name="settings_delete_account_confirm_message">Deletes your FlightForms account and its usage records on the server. This cannot be undone.\n\nPeople, aircraft, flights and trips stay on this phone. To remove them too, use Delete all data.</string>
+    <string name="settings_delete_account_confirm_message">Deletes your FlyFun account and its usage records on the server. It is the same account for all FlyFun apps, such as FlyFun Weather, so you will no longer be able to sign in to any of them with it. This cannot be undone.\n\nPeople, aircraft, flights and trips stay on this phone. To remove them too, use Delete all data.</string>
     <string name="settings_delete_my_account">Delete my account</string>
     <string name="settings_passphrase">Passphrase</string>
+    <string name="settings_show_passphrase">Show passphrase</string>
+    <string name="settings_hide_passphrase">Hide passphrase</string>
     <string name="settings_choose_passphrase_message">The file is encrypted with this passphrase. Keep the suggestion or type your own - you will need it on the other device.</string>
     <string name="settings_suggest_another">Suggest another</string>
     <string name="settings_export">Export</string>
@@ -82,6 +84,9 @@
     <string name="webform_could_not_fill">Could not fill this page automatically.</string>
     <string name="webform_filled_fields">Filled %1$d fields.</string>
     <string name="webform_filled_fields_not_found">Filled %1$d fields. Not found: %2$s</string>
+    <string name="webform_not_secure">This form\'s address is not secure (https), so it was not opened.</string>
+    <!-- %1$s: the form's web site, e.g. forms.example.org -->
+    <string name="webform_other_site">Not filled: this page is not on %1$s.</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_passenger_note">Privacy note for passengers</string>
