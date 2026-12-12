@@ -3,6 +3,7 @@ import SwiftData
 
 @main
 struct flyfun_formsApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var appState = AppState()
     let catalog = AirportCatalog(baseURL: APIConfig.baseURL)
 
@@ -17,6 +18,15 @@ struct flyfun_formsApp: App {
         // by a build before the cleanup) can outlive that: nothing from a
         // previous run is still in use.
         GeneratedFormFiles.standard.removeAll()
+        #if os(macOS)
+        // On the Mac a form handed to Preview, Finder or a sharing service is
+        // kept for that app to read; none of them needs it once we quit.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { _ in
+            GeneratedFormFiles.standard.removeAll()
+        }
+        #endif
         // Before the first save, so every edit moves `updatedAt`.
         UpdateStamper.install()
     }
@@ -80,6 +90,11 @@ struct flyfun_formsApp: App {
         .environment(appState)
         // Passports and passphrases stay out of the app switcher.
         .privacyCoverWhenInactive()
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                GeneratedFormFiles.standard.sweep(olderThan: GeneratedFormFiles.backgroundGrace)
+            }
+        }
         // One task, in order: the documents migrateDocuments creates need a
         // uuid from backfillStableIDs, and so does an orphan's tombstone.
         .task {
