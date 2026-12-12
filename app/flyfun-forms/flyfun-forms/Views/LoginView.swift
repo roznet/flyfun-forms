@@ -45,6 +45,9 @@ struct LoginView: View {
 
             VStack(spacing: 12) {
                 SignInWithAppleButton(.signIn) { request in
+                    // Fails only if the system CSPRNG does (the library logs it); the
+                    // request then goes without a nonce, which the server accepts until
+                    // APPLE_SIGNIN_REQUIRE_NONCE is set. The request can't be cancelled here.
                     let nonce = try? AppleSignInNonce.generate()
                     appleNonce = nonce
                     request.requestedScopes = [.fullName, .email]
@@ -81,7 +84,7 @@ struct LoginView: View {
     private func handleAppleSignIn(_ result: Result<ASAuthorization, Error>) async {
         isSigningIn = true
         errorMessage = nil
-        defer { isSigningIn = false }
+        defer { isSigningIn = false; appleNonce = nil }
         do {
             let authorization = try result.get()
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
@@ -89,7 +92,6 @@ struct LoginView: View {
                 return
             }
             let token = try await authService.exchangeAppleCredential(credential, nonce: appleNonce)
-            appleNonce = nil
             appState.signIn(token: token)
         } catch {
             if (error as? ASAuthorizationError)?.code != .canceled {
