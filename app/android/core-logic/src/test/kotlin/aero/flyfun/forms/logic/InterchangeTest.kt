@@ -218,3 +218,48 @@ class InterchangeTombstoneTest {
         assertEquals(1, flights.remove.size)
     }
 }
+
+/** Audit D11: a file cannot plant timestamps far in the future. */
+class InterchangeFutureTimestampTest {
+    private val now = java.time.Instant.parse("2026-12-12T12:00:00Z")
+    private val farFuture = "2099-01-01T00:00:00Z"
+
+    @Test
+    fun `a far-future updatedAt is clamped to now and loses to a later local edit`() {
+        val doc = InterchangeDocument(
+            exportedAt = now.toString(),
+            people = listOf(PersonRecord(id = "a", firstName = "File", updatedAt = farFuture)),
+        )
+        val local = InterchangeMerge.LocalSnapshot(people = listOf(PersonRecord(id = "a", updatedAt = "2026-12-01T00:00:00Z")))
+        val written = InterchangeMerge.summarise(local, doc, now).people.update.single()
+        assertEquals(now.toString(), written.updatedAt)
+
+        // After the import, an edit made tomorrow wins over the re-imported file.
+        val later = InterchangeMerge.LocalSnapshot(people = listOf(PersonRecord(id = "a", updatedAt = "2026-12-13T00:00:00Z")))
+        assertEquals(1, InterchangeMerge.summarise(later, doc, now).people.unchanged)
+    }
+
+    @Test
+    fun `a far-future tombstone is clamped too`() {
+        val doc = InterchangeDocument(
+            exportedAt = now.toString(),
+            travelDocuments = listOf(Tombstones.travelDocument("d", farFuture)),
+        )
+        val clamped = InterchangeMerge.clampingFutureTimestamps(doc, now).travelDocuments.single()
+        assertEquals(now.toString(), clamped.updatedAt)
+        assertEquals(now.toString(), clamped.deletedAt)
+    }
+
+    @Test
+    fun `ordinary clock skew is left alone`() {
+        val soon = now.plusSeconds(3600).toString()
+        val doc = InterchangeDocument(
+            exportedAt = now.toString(),
+            flights = listOf(FlightRecord(id = "f", departureInstant = farFuture, arrivalInstant = farFuture, updatedAt = soon)),
+        )
+        val flight = InterchangeMerge.clampingFutureTimestamps(doc, now).flights.single()
+        assertEquals(soon, flight.updatedAt)
+        // Only the bookkeeping timestamps: a flight may well depart in the future.
+        assertEquals(farFuture, flight.departureInstant)
+    }
+}
