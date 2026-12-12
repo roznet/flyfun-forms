@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from flightforms.cli import _convert_date, _normalize_sex, _load_people, _resolve_person
+from flightforms.cli import (
+    _convert_date,
+    _filename_from_response,
+    _load_people,
+    _normalize_sex,
+    _resolve_person,
+    _warn_if_insecure_url,
+)
 
 
 # ── _convert_date ─────────────────────────────────────────────────────────────
@@ -160,3 +167,56 @@ class TestResolvePerson:
         p = _resolve_person("Nemo", people_db)
         assert p["first_name"] == "Nemo"
         assert p["last_name"] == ""
+
+
+# ── Output filenames from the server ─────────────────────────────────────────
+
+class _Resp:
+    def __init__(self, headers):
+        self.headers = headers
+
+
+class TestSafeFilename:
+    @pytest.mark.parametrize("cd, expected", [
+        ('attachment; filename="2099-01-15_ZZZZ_gendec.pdf"', "2099-01-15_ZZZZ_gendec.pdf"),
+        ('attachment; filename="../../etc/evil.pdf"', "evil.pdf"),
+        ('attachment; filename="/abs/path/form.xlsx"', "form.xlsx"),
+        ('attachment; filename="..\\\\..\\\\win.docx"', "win.docx"),
+        ('attachment; filename=".hidden"', "hidden"),
+        ('attachment; filename="a b;c$.pdf"', "a_b_c_.pdf"),
+    ])
+    def test_server_name_reduced_to_basename(self, cd, expected):
+        resp = _Resp({"Content-Disposition": cd, "Content-Type": "application/pdf"})
+        assert _filename_from_response(resp, "fallback") == expected
+
+    @pytest.mark.parametrize("name", ["", ".", "..", "../", "/", "...", "a/.."])
+    def test_unusable_name_falls_back(self, name):
+        resp = _Resp({
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        })
+        assert _filename_from_response(resp, "2099-01-15_ZZZZ_gar") == "2099-01-15_ZZZZ_gar.xlsx"
+
+    def test_result_stays_in_output_dir(self, tmp_path):
+        resp = _Resp({"Content-Disposition": 'attachment; filename="../../escape.pdf"'})
+        out = (tmp_path / _filename_from_response(resp, "x")).resolve()
+        assert out.parent == tmp_path.resolve()
+
+    def test_fallback_stem_is_sanitized_too(self):
+        resp = _Resp({"Content-Type": "application/pdf"})
+        assert _filename_from_response(resp, "2099-01-15_../ZZ_form") == "ZZ_form.pdf"
+
+
+class TestInsecureUrlWarning:
+    @pytest.mark.parametrize("url", [
+        "http://127.0.0.1:8030", "http://localhost:8030", "http://[::1]:8030",
+        "https://forms.example.invalid", "HTTPS://forms.example.invalid",
+    ])
+    def test_no_warning(self, url, capsys):
+        _warn_if_insecure_url(url)
+        assert capsys.readouterr().err == ""
+
+    @pytest.mark.parametrize("url", ["http://forms.example.invalid", "http://192.0.2.10:8030"])
+    def test_warns_on_remote_http(self, url, capsys):
+        _warn_if_insecure_url(url)
+        assert "plain HTTP" in capsys.readouterr().err

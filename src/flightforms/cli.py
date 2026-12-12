@@ -2,10 +2,13 @@
 
 import argparse
 import csv
+import ipaddress
 import json
 import os
+import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
@@ -130,18 +133,59 @@ def _api_call(base_url: str, method: str, path: str, body: dict | None = None, a
         sys.exit(1)
 
 
+def _is_loopback_host(host: str) -> bool:
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _warn_if_insecure_url(base_url: str) -> None:
+    """Warn on plain http:// to anything but this machine: the API key and the
+    passenger data would cross the network unencrypted."""
+    parts = urlsplit(base_url)
+    if parts.scheme.lower() == "http" and not _is_loopback_host((parts.hostname or "").lower()):
+        print(
+            f"Warning: {base_url} is plain HTTP; your API key and passenger data "
+            "will be sent unencrypted. Use https:// for a remote server.",
+            file=sys.stderr,
+        )
+
+
+_UNSAFE_FILENAME_CHARS = re.compile(r"[^\w.-]", re.ASCII)
+
+
+def _safe_filename(name: str) -> str | None:
+    """A server-suggested filename reduced to a plain name in the output dir.
+
+    Keeps only the last path component (either separator), replaces anything
+    outside ``[A-Za-z0-9_.-]`` with ``_`` and drops leading dots. Returns None
+    when nothing usable is left (empty, ``.``, ``..``).
+    """
+    base = re.split(r"[/\\]", name)[-1]
+    base = _UNSAFE_FILENAME_CHARS.sub("_", base).lstrip(".")
+    if not base or set(base) <= {"_", "."}:
+        return None
+    return base[:200]
+
+
 def _filename_from_response(resp, fallback_stem: str) -> str:
-    """Extract filename from Content-Disposition header, or build from fallback + content type."""
+    """Filename from the Content-Disposition header (sanitized), else fallback + content type."""
     cd = resp.headers.get("Content-Disposition", "")
     if 'filename="' in cd:
-        return cd.split('filename="')[1].rstrip('"')
+        safe = _safe_filename(cd.split('filename="')[1].split('"')[0])
+        if safe:
+            return safe
     # Fallback: infer extension from Content-Type
     ct = resp.headers.get("Content-Type", "")
+    stem = _safe_filename(fallback_stem) or "form"
     if "spreadsheet" in ct or "xlsx" in ct:
-        return f"{fallback_stem}.xlsx"
+        return f"{stem}.xlsx"
     if "wordprocessing" in ct or "docx" in ct:
-        return f"{fallback_stem}.docx"
-    return f"{fallback_stem}.pdf"
+        return f"{stem}.docx"
+    return f"{stem}.pdf"
 
 
 def cmd_generate(args):
@@ -424,6 +468,8 @@ def main():
     if not args.command:
         parser.print_help()
         sys.exit(1)
+    if args.command != "preview":
+        _warn_if_insecure_url(args.url or DEFAULT_URL)
 
     args.func(args)
 

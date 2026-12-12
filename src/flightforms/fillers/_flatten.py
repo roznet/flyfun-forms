@@ -1,8 +1,10 @@
 """Flatten a filled AcroForm: paint each field's appearance into the page.
 
-pypdf 4 has no flattening of its own (``auto_regenerate`` only sets
-``/NeedAppearances``, which asks the viewer to redraw every field — undoing
-appearances we built on purpose, like text shrunk to fit its box).  So, per
+Written when pypdf (4.x) had no flattening of its own: ``auto_regenerate``
+only sets ``/NeedAppearances``, which asks the viewer to redraw every field —
+undoing appearances we built on purpose, like text shrunk to fit its box.
+pypdf 5+ has ``flatten=True``, but it regenerates appearances itself, so this
+module is kept: it paints exactly the streams ``_fix_text_appearances`` left.  So, per
 widget: take its normal appearance stream (the ``/AS`` state for checkboxes),
 draw it at the widget's ``/Rect`` the way a viewer would (PDF 32000-1 §12.5.5),
 then drop the widgets and the ``/AcroForm`` so nothing is left to edit.

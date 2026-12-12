@@ -31,6 +31,7 @@ from flyfun_common.db import current_user_id, get_db
 from flyfun_common.db.models import (
     ApiTokenRow,
     CostLedgerRow,
+    SignupEventRow,
     UserPreferencesRow,
     UserRow,
 )
@@ -62,6 +63,10 @@ EXPORTED_TABLES = frozenset({
     # PRIVACY.md), but while the account exists the rows are the user's own
     # history. Only rows this app wrote: the ledger is shared with weather.
     "cost_ledger",
+    # The account-creation record (flyfun-common signup limits): email, IP and
+    # time of the signup. Not deleted with the account either: the library
+    # blanks the email and keeps the row, unlinked, for its 90-day retention.
+    "signup_events",
 })
 
 # Tables that hold rows tied to a user but are deliberately left out. Neither is
@@ -92,6 +97,7 @@ _EXCLUDE: dict[str, set[str]] = {
         "code", "user_id", "code_challenge", "redirect_uri", "access_token_hash",
     },
     "cost_ledger": {"id", "user_id"},
+    "signup_events": {"id", "user_id"},
 }
 
 
@@ -160,6 +166,7 @@ def build_account_export(db: Session, user_id: str) -> dict[str, Any] | None:
             CostLedgerRow.service == COST_SERVICE,
             order_by=CostLedgerRow.created_at,
         ),
+        "signupEvents": rows(SignupEventRow, order_by=SignupEventRow.created_at),
     }
 
 

@@ -5,11 +5,18 @@ RUN groupadd -g 2000 app && useradd -u 2000 -g app -m app
 
 WORKDIR /app
 
-# Install app dependencies (copy pyproject first for layer caching)
-COPY pyproject.toml .
-RUN mkdir -p src/flightforms && \
+# Install app dependencies (copied before the source for layer caching).
+# requirements.lock pins every dependency with its hashes (scripts/lock.sh), so
+# the image gets exactly what CI tested, and the layer is rebuilt whenever the
+# lock changes rather than whenever the cache happens to be cold. The project
+# itself is installed --no-deps; `pip check` fails the build if pyproject.toml
+# asks for something the lock doesn't satisfy (lock not regenerated).
+COPY pyproject.toml requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock && \
+    mkdir -p src/flightforms && \
     touch src/flightforms/__init__.py && \
-    pip install --no-cache-dir -e . && \
+    pip install --no-cache-dir --no-deps -e . && \
+    pip check && \
     rm -rf src/flightforms
 
 # Copy application source

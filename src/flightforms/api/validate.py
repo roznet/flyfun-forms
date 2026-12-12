@@ -6,6 +6,7 @@ from flyfun_common.db import current_user_id
 from ..registry import MappingRegistry
 from ..validation import validate_request
 from .models import GenerateRequest, ValidateResponse
+from .rate_limit import enforce_lookup_rate
 
 router = APIRouter()
 
@@ -17,7 +18,7 @@ def configure(registry: MappingRegistry):
     _registry = registry
 
 
-@router.post("/validate", response_model=ValidateResponse)
+@router.post("/validate", response_model=ValidateResponse, dependencies=[Depends(enforce_lookup_rate)])
 def validate_form(
     request: GenerateRequest,
     user_id: str = Depends(current_user_id),

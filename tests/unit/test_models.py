@@ -1,6 +1,7 @@
 """Tests for Pydantic API models — serialization round-trips."""
 
 import pytest
+from pydantic import ValidationError as PydanticValidationError
 
 from flightforms.api.models import (
     AircraftData,
@@ -146,3 +147,32 @@ class TestFormInfo:
         )
         assert fi.send_to is None
         assert fi.extra_fields == []
+
+
+class TestTimeValidation:
+    def _flight(self, time: str):
+        return FlightData(
+            origin="ZZZZ", destination="YYYY",
+            departure_date="2099-01-01", departure_time_utc=time,
+            arrival_date="2099-01-01", arrival_time_utc="10:00",
+        )
+
+    @pytest.mark.parametrize("time", ["00:00", "09:05", "12:30", "23:59"])
+    def test_valid_times(self, time):
+        assert self._flight(time).departure_time_utc == time
+
+    @pytest.mark.parametrize("time", [
+        "99:99", "24:00", "12:60", "7:30", "07:3", "0730", "07:30\n", "07:30:00", "",
+        "١٢:٣٠",  # non-ASCII digits
+    ])
+    def test_invalid_times_rejected(self, time):
+        with pytest.raises(PydanticValidationError):
+            self._flight(time)
+
+    def test_trailing_newline_icao_rejected(self):
+        with pytest.raises(PydanticValidationError):
+            GenerateRequest(
+                airport="ZZZZ\n", form="test",
+                flight=make_flight(origin="YYYY", destination="ZZZZ"),
+                aircraft=make_aircraft(), crew=[make_pilot()], passengers=[],
+            )
