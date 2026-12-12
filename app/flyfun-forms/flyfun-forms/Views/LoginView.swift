@@ -8,6 +8,9 @@ struct LoginView: View {
 
     @State private var isSigningIn = false
     @State private var errorMessage: String?
+    /// Nonce of the Sign in with Apple request in flight: its hash goes in the
+    /// request, the raw value to the server, which checks they match.
+    @State private var appleNonce: AppleSignInNonce?
 
     private var authService: FlyFunAuthService {
         FlyFunAuthService(config: .init(
@@ -42,7 +45,10 @@ struct LoginView: View {
 
             VStack(spacing: 12) {
                 SignInWithAppleButton(.signIn) { request in
+                    let nonce = try? AppleSignInNonce.generate()
+                    appleNonce = nonce
                     request.requestedScopes = [.fullName, .email]
+                    request.nonce = nonce?.hashed
                 } onCompletion: { result in
                     Task { await handleAppleSignIn(result) }
                 }
@@ -82,7 +88,8 @@ struct LoginView: View {
                 errorMessage = String(localized: "Unexpected credential type.")
                 return
             }
-            let token = try await authService.exchangeAppleCredential(credential)
+            let token = try await authService.exchangeAppleCredential(credential, nonce: appleNonce)
+            appleNonce = nil
             appState.signIn(token: token)
         } catch {
             if (error as? ASAuthorizationError)?.code != .canceled {
