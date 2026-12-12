@@ -4,6 +4,10 @@ import aero.flyfun.forms.R
 import aero.flyfun.forms.net.FillPlan
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -36,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
@@ -51,6 +56,9 @@ import kotlinx.serialization.json.Json
 fun WebFormScreen(plan: FillPlan, onBack: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    // The pilot's details go only to the site the server named, and only over
+    // https: never to a page the form linked or redirected to (audit N13).
+    val planHost = remember(plan.url) { plan.url.toUri().takeIf { it.isHttps() }?.host?.lowercase() }
 
     // Back walks the page's own history first (a multi-step form, its
     // confirmation page), and only leaves once there is nothing to go back to.
@@ -62,13 +70,10 @@ fun WebFormScreen(plan: FillPlan, onBack: () -> Unit) {
     // iOS gives each web form a non-persistent store. The WebView's cookie jar
     // and storage are app-wide and on disk, so clear them on the way out:
     // these pages hold the pilot's name, passport and phone number.
+    // The WebView itself is cleared and destroyed in AndroidView's onRelease.
     DisposableEffect(Unit) {
         onDispose {
-            webView?.apply {
-                stopLoading()
-                clearHistory()
-                clearCache(true)
-            }
+            webView = null
             clearCookiesAndStorage()
         }
     }
@@ -84,7 +89,14 @@ fun WebFormScreen(plan: FillPlan, onBack: () -> Unit) {
                 },
                 actions = {
                     TextButton(onClick = {
-                        webView?.let { status = null; it.applyPlan(plan) { s -> status = s } }
+                        webView?.let { view ->
+                            status = if (planHost != null && view.url.isOnHost(planHost)) {
+                                view.applyPlan(plan) { s -> status = s }
+                                null
+                            } else {
+                                view.context.getString(R.string.webform_other_site, planHost.orEmpty())
+                            }
+                        }
                     }) { Text(stringResource(R.string.webform_fill_again)) }
                 },
             )
@@ -107,20 +119,50 @@ fun WebFormScreen(plan: FillPlan, onBack: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
             )
             Box(Modifier.fillMaxSize()) {
-                AndroidView(
+                if (planHost == null) {
+                    Text(
+                        stringResource(R.string.webform_not_secure),
+                        Modifier.padding(12.dp),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         @SuppressLint("SetJavaScriptEnabled")
                         WebView(ctx).apply {
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            // Explicit, whatever the defaults of this WebView
+                            // version: a third-party page has no business
+                            // reading the app's files or content providers.
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            settings.setGeolocationEnabled(false)
                             var filledOnce = false
                             webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                    // Frames and same-site navigation load
+                                    // here; any other site opens in the
+                                    // browser, without the pilot's details.
+                                    if (!request.isForMainFrame) return false
+                                    if (request.url.isHttps() && request.url.host.equals(planHost, ignoreCase = true)) return false
+                                    if (request.url.scheme in setOf("http", "https")) {
+                                        runCatching {
+                                            view.context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, request.url).addCategory(Intent.CATEGORY_BROWSABLE),
+                                            )
+                                        }
+                                    }
+                                    return true
+                                }
+
                                 override fun onPageFinished(view: WebView, url: String) {
-                                    // Only after the FIRST load. Submitting a
-                                    // RedAtlas form loads a confirmation page,
-                                    // and refilling that would be wrong.
-                                    if (filledOnce) return
+                                    // Only after the FIRST load of the form's
+                                    // own site. Submitting a RedAtlas form
+                                    // loads a confirmation page, and refilling
+                                    // that would be wrong.
+                                    if (filledOnce || !view.url.isOnHost(planHost)) return
                                     filledOnce = true
                                     view.applyPlan(plan) { status = it }
                                 }
@@ -129,10 +171,26 @@ fun WebFormScreen(plan: FillPlan, onBack: () -> Unit) {
                             webView = this
                         }
                     },
+                    // Leaving the form: nothing it loaded stays in memory or
+                    // in the cache, then the WebView goes.
+                    onRelease = { view ->
+                        view.stopLoading()
+                        view.clearHistory()
+                        view.clearCache(true)
+                        view.destroy()
+                    },
                 )
             }
         }
     }
+}
+
+private fun Uri.isHttps() = scheme.equals("https", ignoreCase = true) && !host.isNullOrEmpty()
+
+/** Whether [this] page URL is an https page on [host]. */
+private fun String?.isOnHost(host: String): Boolean {
+    val uri = this?.toUri() ?: return false
+    return uri.isHttps() && uri.host.equals(host, ignoreCase = true)
 }
 
 private fun clearCookiesAndStorage() {
