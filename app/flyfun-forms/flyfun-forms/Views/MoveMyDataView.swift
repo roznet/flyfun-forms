@@ -62,8 +62,8 @@ final class MoveMyDataFlow {
     private var afterSheet: (() -> Void)?
     private var afterAlert: Notice?
 
-    static let encryptedFilename = "flyfun-forms-data.ffdata"
-    static let plainFilename = "flyfun-forms-export.json"
+    nonisolated static let encryptedFilename = "flyfun-forms-data.ffdata"
+    nonisolated static let plainFilename = "flyfun-forms-export.json"
 
     // MARK: Export
 
@@ -108,6 +108,7 @@ final class MoveMyDataFlow {
 
     func exportFinished(_ result: Result<URL, Error>) {
         exportFile = nil
+        ExportStaging.removeStagedExports()
         defer { savedPassphrase = nil; exportPassphrase = "" }
         switch result {
         case .success:

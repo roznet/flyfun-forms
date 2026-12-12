@@ -18,6 +18,7 @@ struct flyfun_formsApp: App {
         // by a build before the cleanup) can outlive that: nothing from a
         // previous run is still in use.
         GeneratedFormFiles.standard.removeAll()
+        ExportStaging.removeStagedExports()
         #if os(macOS)
         // On the Mac a form handed to Preview, Finder or a sharing service is
         // kept for that app to read; none of them needs it once we quit.

@@ -165,3 +165,24 @@ struct FutureTimestampTests {
         #expect(outcome.unchanged == 1)
     }
 }
+
+@Suite("Staged export copies")
+struct ExportStagingTests {
+    @Test("Copies with the export names are removed, other files are kept")
+    func removesStagedCopies() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("staging-\(UUID().uuidString)", isDirectory: true)
+        let nested = root.appendingPathComponent("a/b", isDirectory: true)
+        try fm.createDirectory(at: nested, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let staged = nested.appendingPathComponent("flyfun-forms-export.json")
+        let other = nested.appendingPathComponent("keep.json")
+        try Data("{}".utf8).write(to: staged)
+        try Data("{}".utf8).write(to: other)
+
+        let removed = ExportStaging.removeCopies(named: ["flyfun-forms-export.json"], under: [root])
+        #expect(removed == 1)
+        #expect(!fm.fileExists(atPath: staged.path))
+        #expect(fm.fileExists(atPath: other.path))
+    }
+}
