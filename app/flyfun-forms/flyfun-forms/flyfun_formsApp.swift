@@ -78,6 +78,8 @@ struct flyfun_formsApp: App {
             }
         }
         .environment(appState)
+        // Passports and passphrases stay out of the app switcher.
+        .privacyCoverWhenInactive()
         // One task, in order: the documents migrateDocuments creates need a
         // uuid from backfillStableIDs, and so does an orphan's tombstone.
         .task {
