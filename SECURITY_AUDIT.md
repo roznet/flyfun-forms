@@ -19,6 +19,7 @@ The server keeps no passport or passenger data: it fills a form from the request
 | D1 | Medium | Deleting the account from another FlyFun app left FlightForms' usage records behind. They are now removed. | #57 (deployed 2026-12-12) |
 | D2 | Medium | The account export left out the sign-up record (email, IP address, time) added in `flyfun-common` 0.6.17. | #57 (deployed 2026-12-12) |
 | D3 | Medium | The account export and account deletion accepted API and connected-app tokens. They now need a signed-in session, and connected-app (`mcp`) tokens have no access to FlightForms. | `flyfun-common` 0.6.18, #58 (deployed 2026-12-12) |
+| D4 | Medium | "Log out everywhere" did not revoke API tokens or connected apps, and a connected app's refresh token kept working after the app was revoked. Both now end every credential the account issued. | `flyfun-common` 0.6.18 (deployed on forms and weather 2026-12-12) |
 | D6 | Low | The command-line client wrote the output file under a name chosen by the server, unchecked. | #57 |
 | D7 | Low | Responses carrying passenger data did not set `Cache-Control: no-store`. | #57 (deployed 2026-12-12) |
 | N17 | Low | The Claude GitHub workflows had a write token, broad tools and full log output, with actions pinned by tag. | #57 |
