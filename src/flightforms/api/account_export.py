@@ -27,7 +27,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
-from flyfun_common.db import current_user_id, get_db
+from flyfun_common.db import get_db, require_first_party_session
 from flyfun_common.db.models import (
     ApiTokenRow,
     CostLedgerRow,
@@ -172,7 +172,9 @@ def build_account_export(db: Session, user_id: str) -> dict[str, Any] | None:
 
 @router.get("/export")
 def export_account(
-    user_id: str = Depends(current_user_id),
+    # A signed-in session only (cookie, or a native app's Bearer JWT): no ff_
+    # token, scoped or not, can pull the account's data.
+    user_id: str = Depends(require_first_party_session),
     db: Session = Depends(get_db, scope="function"),
 ):
     export = build_account_export(db, user_id)

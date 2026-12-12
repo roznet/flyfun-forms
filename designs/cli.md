@@ -23,6 +23,7 @@ Uses API tokens (not OAuth):
 1. Admin creates token: `python -m flightforms.manage create-token --email user@example.com`
 2. Token (`ff_<random>`) provided via `--api-key` flag or `FLIGHTFORMS_API_KEY` env var
 3. Sent as `Authorization: Bearer ff_<token>`
+4. These tokens are unscoped, so they reach every form endpoint. They can't reach routes that need a signed-in session (`GET /account/export`, `DELETE /auth/account`), and tokens scoped `mcp` (issued by FlyFun Weather's connector) get 403 everywhere on forms.
 
 ### Data Input
 
