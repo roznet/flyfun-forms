@@ -10,7 +10,7 @@ from ..registry import MappingRegistry
 from .models import AirportDetail, AirportInfo, AirportsResponse, DefaultFormInfo, EmailConfig, FormInfo, PrefixInfo
 from .rate_limit import enforce_lookup_rate
 
-_ICAO_RE = re.compile(r"^[A-Z]{4}$")
+_ICAO_RE = re.compile(r"[A-Z]{4}")
 
 router = APIRouter()
 
@@ -66,7 +66,7 @@ def get_airport(
     user_id: str = Depends(current_user_id),
 ):
     icao = icao.upper()
-    if not _ICAO_RE.match(icao):
+    if not _ICAO_RE.fullmatch(icao):
         raise HTTPException(status_code=400, detail="Invalid ICAO code")
     mappings = _registry.get_forms_for_airport(icao)
     # Older app builds don't know web forms and would offer one as a file to

@@ -142,7 +142,7 @@ AppBase.metadata.create_all(get_engine())
 - **Multiple forms per airport:** An airport can have customs + immigration. Each is a separate form ID.
 - **Exact match over prefix match:** LFQA uses its specific PDF form; other LF* airports fall back to the generic French customs PDF.
 - **Localized email templates:** `POST /email-text` returns subject/body in English + local language (fr/de/es/it/nl/pt based on airport country). iOS app lets user choose language preference.
-- **Input validation at boundary:** Date (`YYYY-MM-DD`), time (`HH:MM`), and ICAO format validated by Pydantic validators on request models — malformed values return 422 instead of causing 500s in fillers.
+- **Input validation at boundary:** Date (`YYYY-MM-DD`, a real calendar date), time (`HH:MM`, 00:00–23:59), and ICAO format (whole-string, ASCII) validated by Pydantic validators on request models — malformed values return 422 instead of causing 500s in fillers.
 - **JWT secret fail-fast:** Production JWT secret check runs in `create_app()` before middleware setup, not in async lifespan.
 
 ## Deployment

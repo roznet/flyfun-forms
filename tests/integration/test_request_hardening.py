@@ -65,6 +65,14 @@ def _body(**pilot_overrides):
     }
 
 
+class TestFlightTimes:
+    @pytest.mark.parametrize("value", ["99:99", "24:00", "12:60"])
+    def test_out_of_range_time_is_422(self, client, value):
+        body = _body()
+        body["flight"]["departure_time_utc"] = value
+        assert client.post("/generate", json=body).status_code == 422
+
+
 class TestPersonDates:
     @pytest.mark.parametrize("field", ["dob", "id_expiry"])
     @pytest.mark.parametrize("value", [_SENTINEL_DOB, "2026-02-30", "1999/12/31"])
