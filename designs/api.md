@@ -26,10 +26,12 @@ src/flightforms/
 │   ├── email_text.py   # POST /email-text — localized email subject/body
 │   ├── account_export.py # GET /account/export (GDPR Art. 20, server half)
 │   ├── privacy.py      # GET /privacy — PRIVACY.md rendered as the public notice
+│   ├── keys.py         # Per-purpose keys derived from JWT_SECRET (session cookie)
 │   ├── rate_limit.py   # Per-user limits: fills (/generate + /prefill), lookups
 │   └── models.py       # Pydantic request/response schemas (with date/time/ICAO validation)
 ├── db/
 │   ├── models.py       # Usage table (app-specific)
+│   ├── maintenance.py  # Startup purge of usage rows of deleted accounts
 │   ├── engine.py       # Shim → flyfun-common.db
 │   └── deps.py         # Shim → flyfun-common.db deps
 ├── registry.py         # MappingRegistry: discovers form configs
@@ -156,7 +158,9 @@ AppBase.metadata.create_all(get_engine())
 
 ## Gotchas
 
-- `SessionMiddleware` required for OAuth state (added in `app.py`)
+- `SessionMiddleware` required for OAuth state (added in `app.py`). Its key is HKDF-derived from `JWT_SECRET` with purpose `starlette-session` (`api/keys.py`, same derivation as flyfun-common's `derive_secret`), never the JWT signing key itself. Changing the derivation invalidates only OAuth sign-ins in flight
+- **Orphaned usage purge at startup** (`db/maintenance.py`): deleting the shared account from another FlyFun app runs only that app's cleanup, so forms' `usage` rows would stay. The lifespan runs one `DELETE … WHERE NOT EXISTS (users)`, logs only the count, refuses when `users` is empty (fresh/wrong DB), and never blocks startup on failure
+- `/docs` and `/openapi.json` exist only in dev mode
 - `/privacy` is rendered once per process (`lru_cache`) — a `PRIVACY.md` change needs a redeploy, which it gets anyway since the file is baked into the image
 - Airport names resolved via `rzflight` euro-aip library — requires airport DB
 - PDF flattening uses pypdf and removes form field editability

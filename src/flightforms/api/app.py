@@ -9,17 +9,19 @@ from fastapi import FastAPI
 from flyfun_common.auth import (
     SlidingSessionMiddleware,
     create_auth_router,
-    get_jwt_secret,
     is_dev_mode,
 )
 from flyfun_common.autorouter import create_autorouter_routes_router
 from flyfun_common.db import SessionLocal, ensure_dev_user, get_engine, init_shared_db
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.sessions import SessionMiddleware
 
 from ..airport_resolver import AirportResolver
+from ..db.maintenance import purge_orphaned_usage
 from ..db.models import AppBase, Usage
 from ..registry import MappingRegistry
 from . import account_export, airports, email_text, generate, prefill, privacy, validate
+from .keys import session_middleware_secret
 from .middleware import BodySizeLimitMiddleware, RedactedErrorMiddleware
 
 logger = logging.getLogger(__name__)
@@ -35,12 +37,23 @@ _AIRPORTS_DB = os.environ.get("AIRPORTS_DB", "")
 async def lifespan(app: FastAPI):
     init_shared_db()
     AppBase.metadata.create_all(get_engine())
-    if is_dev_mode():
-        session = SessionLocal()
-        try:
+    session = SessionLocal()
+    try:
+        if is_dev_mode():
             ensure_dev_user(session)
-        finally:
-            session.close()
+        # Accounts deleted from another FlyFun app leave their usage rows here.
+        # Housekeeping: a failure is logged, never fatal to startup.
+        try:
+            purged = purge_orphaned_usage(session)
+            session.commit()
+        except SQLAlchemyError as exc:
+            session.rollback()
+            logger.warning("usage purge failed: %s", type(exc).__name__)
+        else:
+            if purged:
+                logger.info("Purged %d usage rows of deleted accounts", purged)
+    finally:
+        session.close()
     logger.info("FlightForms API started (env=%s)", os.environ.get("ENVIRONMENT", "development"))
     yield
 
@@ -54,6 +67,8 @@ def create_app() -> FastAPI:
         version="0.1.0",
         docs_url="/docs" if is_dev_mode() else None,
         redoc_url=None,
+        # No public API description in production, like /docs.
+        openapi_url="/openapi.json" if is_dev_mode() else None,
         lifespan=lifespan,
     )
 
@@ -82,9 +97,10 @@ def create_app() -> FastAPI:
     # SessionMiddleware required for OAuth state roundtrip.
     # Apple OAuth uses response_mode=form_post (cross-origin POST),
     # so SameSite must be "none" + https_only for the cookie to survive.
+    # Its own key, derived from JWT_SECRET: never the JWT signing key itself.
     app.add_middleware(
         SessionMiddleware,
-        secret_key=get_jwt_secret(),
+        secret_key=session_middleware_secret(),
         same_site="none",
         https_only=not is_dev_mode(),
     )
