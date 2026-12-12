@@ -63,4 +63,53 @@ class MigrationTest {
             db.close()
         }
     }
+
+    @Test
+    fun migrate2To3ScrubsTombstonesAndKeepsLiveRows() = runTest {
+        helper.createDatabase(dbName, 2).use { db ->
+            db.execSQL(
+                "INSERT INTO person (id, firstName, lastName, dateOfBirth, email, isUsualCrew, updatedAt, deletedAt) " +
+                    "VALUES ('gone', 'Sample', 'Deleted', '1980-01-01', 'nobody@example.invalid', 1, 1790000000000, 1790000000000)",
+            )
+            db.execSQL(
+                "INSERT INTO person (id, firstName, lastName, isUsualCrew, updatedAt) " +
+                    "VALUES ('kept', 'Sample', 'Live', 0, 1790000000000)",
+            )
+            db.execSQL(
+                "INSERT INTO travel_document (id, personId, docType, docNumber, issuingCountry, expiryDate, isActive, updatedAt, deletedAt) " +
+                    "VALUES ('d-gone', 'gone', 'Passport', 'XX0000001', 'UTO', '2030-01-01', 1, 1790000000000, 1790000000000)",
+            )
+            db.execSQL(
+                "INSERT INTO travel_document (id, personId, docType, docNumber, isActive, updatedAt) " +
+                    "VALUES ('d-kept', 'kept', 'Passport', 'XX0000002', 1, 1790000000000)",
+            )
+            db.execSQL(
+                "INSERT INTO flight (id, departureInstant, arrivalInstant, originICAO, destinationICAO, nature, legOrder, " +
+                    "chosenDocNumbers, updatedAt, deletedAt) VALUES ('f-gone', 1790000000000, 1790006000000, 'LFMD', 'EGTF', " +
+                    "'private', 0, '[\"XX0000001\"]', 1790000000000, 1790000000000)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(dbName, 3, true, FlyFunDatabase.MIGRATION_1_2, FlyFunDatabase.MIGRATION_2_3).close()
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.databaseBuilder(context, FlyFunDatabase::class.java, dbName)
+            .addMigrations(FlyFunDatabase.MIGRATION_1_2, FlyFunDatabase.MIGRATION_2_3)
+            .build()
+        try {
+            val gone = db.personDao().byId("gone")!!
+            assertEquals("", gone.person.firstName)
+            assertEquals("", gone.person.lastName)
+            assertNull(gone.person.dateOfBirth)
+            assertNull(gone.person.email)
+            assertNotNull(gone.person.deletedAt)
+            assertEquals("", gone.documents.single().docNumber)
+            assertNull(gone.documents.single().expiryDate)
+            assertEquals("Live", db.personDao().byId("kept")!!.person.lastName)
+            assertEquals("XX0000002", db.travelDocumentDao().byId("d-kept")!!.docNumber)
+            assertNull(db.flightDao().byId("f-gone")!!.chosenDocNumbers)
+        } finally {
+            db.close()
+        }
+    }
 }

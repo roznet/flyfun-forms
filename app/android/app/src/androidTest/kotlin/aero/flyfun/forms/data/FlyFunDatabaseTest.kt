@@ -239,4 +239,50 @@ class FlyFunDatabaseTest {
         // Nothing flown, several on file -> no guess
         assertNull(defaultAircraftForNewFlight(null, listOf(older, newer)))
     }
+
+    @Test
+    fun purging_a_deleted_person_blanks_them_their_documents_and_flight_choices() = runTest {
+        val p = PersonEntity(firstName = "Sample", lastName = "Deleted", email = "nobody@example.invalid")
+            .also { people.upsert(it) }
+        val kept = person("Sample", "Live")
+        val doc = TravelDocumentEntity(personId = p.id, docNumber = "XX0000001", issuingCountry = "UTO")
+            .also { docs.upsert(it) }
+        TravelDocumentEntity(personId = kept.id, docNumber = "XX0000002").also { docs.upsert(it) }
+        val flight = FlightEntity(
+            departureInstant = dep, arrivalInstant = arr,
+            chosenDocNumbers = listOf("XX0000001", "XX0000002"),
+        ).also { flights.upsert(it) }
+
+        val repo = RoomPeopleRepository(people, docs, db.scrubDao())
+        repo.deletePerson(p.id)
+        // Within the Undo window nothing is blanked, so Undo restores everything.
+        assertEquals("Deleted", people.byId(p.id)!!.person.lastName)
+        repo.purgeDeletedPerson(p.id)
+
+        val row = people.byId(p.id)!!
+        assertEquals("", row.person.lastName)
+        assertNull(row.person.email)
+        assertEquals("", docs.byId(doc.id)!!.docNumber)
+        assertEquals(listOf("XX0000002"), flights.byId(flight.id)!!.chosenDocNumbers)
+    }
+
+    @Test
+    fun deleting_a_document_scrubs_it_at_once_and_a_renumbered_one_keeps_its_choice() = runTest {
+        val p = person("Sample", "Traveller")
+        val a = TravelDocumentEntity(personId = p.id, docNumber = "XX0000001").also { docs.upsert(it) }
+        val b = TravelDocumentEntity(personId = p.id, docNumber = "XX0000002").also { docs.upsert(it) }
+        val flight = FlightEntity(departureInstant = dep, arrivalInstant = arr, chosenDocNumbers = listOf("XX0000002"))
+            .also { flights.upsert(it) }
+        val repo = RoomPeopleRepository(people, docs, db.scrubDao())
+
+        repo.saveDocument(b.copy(docNumber = "XX0000003"))
+        assertEquals(listOf("XX0000003"), flights.byId(flight.id)!!.chosenDocNumbers)
+
+        repo.deleteDocument(a.id)
+        assertEquals("", docs.byId(a.id)!!.docNumber)
+        assertNotNull(docs.byId(a.id)!!.deletedAt)
+
+        repo.deleteDocument(b.id)
+        assertNull(flights.byId(flight.id)!!.chosenDocNumbers)
+    }
 }

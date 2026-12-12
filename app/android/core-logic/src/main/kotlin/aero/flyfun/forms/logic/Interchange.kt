@@ -125,6 +125,35 @@ data class FlightRecord(
     override val deletedAt: String? = null,
 ) : InterchangeRecord
 
+/**
+ * What a deleted record looks like in a file: its id and when it was deleted,
+ * nothing else. Same shape iOS writes for a `DeletedRecord`
+ * (`{ "id", "updatedAt": deletedAt, "deletedAt" }`, the kind's required
+ * fields filled from `deletedAt`), so a deleted passenger's name, birth date
+ * or passport number never travels in an export. The merge reads only `id`,
+ * `updatedAt` and `deletedAt` from a tombstone.
+ */
+object Tombstones {
+    fun person(id: String, deletedAt: String) =
+        PersonRecord(id = id, updatedAt = deletedAt, deletedAt = deletedAt)
+
+    /** `personId` is required by the format; a tombstone names no person. */
+    fun travelDocument(id: String, deletedAt: String) =
+        TravelDocumentRecord(id = id, personId = "", updatedAt = deletedAt, deletedAt = deletedAt)
+
+    fun aircraft(id: String, deletedAt: String) =
+        AircraftRecord(id = id, updatedAt = deletedAt, deletedAt = deletedAt)
+
+    fun trip(id: String, deletedAt: String) =
+        TripRecord(id = id, createdAt = deletedAt, updatedAt = deletedAt, deletedAt = deletedAt)
+
+    fun flight(id: String, deletedAt: String) =
+        FlightRecord(
+            id = id, departureInstant = deletedAt, arrivalInstant = deletedAt,
+            updatedAt = deletedAt, deletedAt = deletedAt,
+        )
+}
+
 /** Not versioned per-row: membership travels with its flight. */
 @Serializable
 data class FlightPersonRecord(

@@ -117,6 +117,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -169,6 +170,7 @@ private class Deletions(
         resources.getString(R.string.app_deleted, person.displayName.ifBlank { resources.getString(R.string.app_deleted_person) }),
         { people.deletePerson(person.id) },
         { people.restorePerson(person.id) },
+        { people.purgeDeletedPerson(person.id) },
     )
 
     fun aircraft(aircraft: AircraftEntity) = delete(
@@ -183,13 +185,32 @@ private class Deletions(
         { flights.restoreFlight(flight.id) },
     )
 
-    private fun delete(message: String, remove: suspend () -> Unit, restore: suspend () -> Unit) {
+    /**
+     * [purge] runs once Undo is gone - dismissed, timed out, replaced by the
+     * next delete, or its screen torn down - and blanks what the tombstone no
+     * longer needs (audit N4). A process killed before then is caught by the
+     * purge at the next start (MainActivity).
+     */
+    private fun delete(
+        message: String,
+        remove: suspend () -> Unit,
+        restore: suspend () -> Unit,
+        purge: suspend () -> Unit = {},
+    ) {
         scope.launch {
             remove()
-            // One Undo at a time: a second delete replaces the first's offer.
-            snackbar.currentSnackbarData?.dismiss()
-            val result = snackbar.showSnackbar(message, actionLabel = resources.getString(R.string.app_undo), duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) restore()
+            var restored = false
+            try {
+                // One Undo at a time: a second delete replaces the first's offer.
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(message, actionLabel = resources.getString(R.string.app_undo), duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) {
+                    restore()
+                    restored = true
+                }
+            } finally {
+                if (!restored) withContext(NonCancellable) { runCatching { purge() } }
+            }
         }
     }
 }
@@ -228,7 +249,7 @@ fun FlyFunApp(
     val repositories = remember {
         val db = FlyFunDatabase.get(context)
         Triple(
-            RoomPeopleRepository(db.personDao(), db.travelDocumentDao()),
+            RoomPeopleRepository(db.personDao(), db.travelDocumentDao(), db.scrubDao()),
             RoomFlightRepository(db.flightDao(), db.aircraftDao()),
             db,
         )

@@ -181,3 +181,40 @@ class InterchangeTimestampTest {
         assertTrue(!InterchangeMerge.isNewer("2026-09-19T18:00:12Z", "2026-09-19T18:00:12Z"))
     }
 }
+
+class InterchangeTombstoneTest {
+    private val deleted = "2026-09-19T10:00:00Z"
+
+    @Test
+    fun `a tombstone carries no personal details`() {
+        val doc = InterchangeDocument(
+            exportedAt = deleted,
+            people = listOf(Tombstones.person("p1", deleted)),
+            travelDocuments = listOf(Tombstones.travelDocument("d1", deleted)),
+        )
+        val text = InterchangeMerge.encode(doc)
+        val person = InterchangeMerge.decode(text).people.single()
+        assertEquals("", person.firstName)
+        assertEquals("", person.lastName)
+        assertEquals(null, person.dateOfBirth)
+        assertEquals(deleted, person.updatedAt)
+        assertEquals(deleted, person.deletedAt)
+        val document = InterchangeMerge.decode(text).travelDocuments.single()
+        assertEquals("", document.docNumber)
+        assertEquals("", document.personId)
+        assertEquals(null, document.expiryDate)
+        assertEquals(null, document.issuingCountry)
+    }
+
+    @Test
+    fun `a tombstone still removes the newer-deleted local record`() {
+        val local = listOf(PersonRecord(id = "p1", firstName = "Sample", updatedAt = "2026-09-01T10:00:00Z"))
+        val out = InterchangeMerge.merge(local, listOf(Tombstones.person("p1", deleted)))
+        assertEquals(1, out.remove.size)
+        val flights = InterchangeMerge.merge(
+            listOf(FlightRecord(id = "f1", departureInstant = deleted, arrivalInstant = deleted, updatedAt = "2026-09-01T10:00:00Z")),
+            listOf(Tombstones.flight("f1", deleted)),
+        )
+        assertEquals(1, flights.remove.size)
+    }
+}

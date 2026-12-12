@@ -2,6 +2,7 @@ package aero.flyfun.forms
 
 import aero.flyfun.forms.auth.AuthService
 import aero.flyfun.forms.auth.TokenStore
+import aero.flyfun.forms.data.FlyFunDatabase
 import aero.flyfun.forms.data.FormFiles
 import aero.flyfun.forms.net.ApiClient
 import aero.flyfun.forms.net.ApiConfig
@@ -17,6 +18,7 @@ import aero.flyfun.forms.ui.FlyFunTheme
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 class MainActivity : ComponentActivity() {
 
@@ -44,6 +46,11 @@ class MainActivity : ComponentActivity() {
         if (!purgedThisProcess) {
             purgedThisProcess = true
             FormFiles.purge(cacheDir)
+            // No Undo can be on screen yet, so every tombstone can lose its
+            // personal details: catches a process that died mid-Undo, and the
+            // flights still naming a deleted document (ScrubDao).
+            val db = FlyFunDatabase.get(applicationContext)
+            lifecycleScope.launch { runCatching { db.scrubDao().purgeAll(Instant.now()) } }
         }
 
         setContent {
