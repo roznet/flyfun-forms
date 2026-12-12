@@ -8,7 +8,9 @@ import aero.flyfun.forms.auth.TokenStore
 import aero.flyfun.forms.data.AircraftEntity
 import aero.flyfun.forms.data.FlightEntity
 import aero.flyfun.forms.data.FlightRepository
+import aero.flyfun.forms.data.FileTooLargeException
 import aero.flyfun.forms.data.FlyFunDatabase
+import aero.flyfun.forms.data.readImport
 import aero.flyfun.forms.data.PeopleRepository
 import aero.flyfun.forms.data.PersonEntity
 import aero.flyfun.forms.data.PersonWithDocuments
@@ -1003,14 +1005,10 @@ private fun PeopleList(
         scope.launch {
             // Off the main thread: a cloud provider may download the file here.
             val text = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-                }.getOrNull()
+                runCatching { context.contentResolver.readImport(uri).decodeToString() }
             }
-            if (text == null) {
-                vm.reportCsv(context.getString(R.string.app_import_failed), context.getString(R.string.app_could_not_read_file))
-            } else {
-                vm.importCsv(text)
+            text.onSuccess { vm.importCsv(it) }.onFailure {
+                vm.reportCsv(context.getString(R.string.app_import_failed), context.getString(importReadError(it)))
             }
         }
     }
@@ -1265,9 +1263,10 @@ private fun androidx.navigation.NavGraphBuilder.settingsRoute(
             uri ?: return@rememberLauncherForActivityResult
             scope.launch {
                 val bytes = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    runCatching { context.contentResolver.readImport(uri) }
                 }
-                if (bytes != null) vm.previewImport(bytes)
+                bytes.onSuccess { vm.previewImport(it) }
+                    .onFailure { vm.fail(context.getString(importReadError(it))) }
             }
         }
 
@@ -1345,6 +1344,10 @@ private fun androidx.navigation.NavGraphBuilder.settingsRoute(
         )
     }
 }
+
+/** What to tell the pilot when a picked file could not be read in. */
+private fun importReadError(error: Throwable): Int =
+    if (error is FileTooLargeException) R.string.app_file_too_large else R.string.app_could_not_read_file
 
 /**
  * The system browser rather than a Custom Tab: a page to read, not a flow to

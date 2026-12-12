@@ -111,6 +111,12 @@ class DataTransferViewModel(
         }.getOrElse { TransferState.Failed(it.message ?: resources.getString(R.string.settings_delete_all_data_failed)) }
     }
 
+    /** Something went wrong before the view model had anything to do: a file that could not be read. */
+    fun fail(message: String) {
+        pending = null
+        _state.value = TransferState.Failed(message)
+    }
+
     fun reset() {
         pending = null
         _state.value = TransferState.Idle
