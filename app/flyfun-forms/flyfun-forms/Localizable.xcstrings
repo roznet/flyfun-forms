@@ -5604,6 +5604,52 @@
           }
         }
       }
+    },
+    "Show Passphrase" : {
+      "comment" : "Accessibility label of the button that reveals a passphrase field",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Passphrase anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mostrar la frase de contraseña"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Afficher la phrase secrète"
+          }
+        }
+      }
+    },
+    "Hide Passphrase" : {
+      "comment" : "Accessibility label of the button that hides a passphrase field",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Passphrase ausblenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ocultar la frase de contraseña"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Masquer la phrase secrète"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
