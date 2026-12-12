@@ -16,9 +16,10 @@ The project directory on the server is `flyfun-forms`.
 3. Show the commits that will be deployed: `git log --oneline origin/main..HEAD`
 4. Run the test suite with the locked dependencies. **If anything fails, stop: do not push or deploy.** Report the failures to the user.
    ```
-   source venv/bin/activate
-   pip install -q --require-hashes -r requirements.lock && pip install -q -e '.[dev]' && pip check
-   python -m pytest -q
+   uv pip install -q --python venv/bin/python --require-hashes -r requirements.lock
+   uv pip install -q --python venv/bin/python -e '.[dev]'
+   uv pip check --python venv/bin/python
+   venv/bin/python -m pytest -q
    ```
 5. Ask the user to confirm before proceeding
 
