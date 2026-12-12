@@ -333,6 +333,7 @@ enum DocumentExpiry {
 /// serve the pushed editor on iPhone and the in-place disclosure on a wide
 /// layout.
 struct DocumentFields: View {
+    @Environment(\.modelContext) private var modelContext
     @Bindable var document: TravelDocument
 
     var body: some View {
@@ -343,6 +344,7 @@ struct DocumentFields: View {
         }
         TextField("Document Number", text: $document.docNumber)
             .accessibilityIdentifier("documentNumberField")
+            .followsDocumentNumber(document, in: modelContext)
         TextField("Issuing Country (e.g. FRA)", text: Binding(
             get: { document.issuingCountry ?? "" },
             set: { document.issuingCountry = $0.isEmpty ? nil : $0.uppercased() }

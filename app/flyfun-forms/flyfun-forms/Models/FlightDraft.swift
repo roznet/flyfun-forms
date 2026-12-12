@@ -137,7 +137,7 @@ extension FlightDraft {
         self.contact = flight.contact
         self.observations = flight.observations
         self.reasonForVisit = flight.reasonForVisit
-        self.chosenDocNumbers = flight.chosenDocNumberList
+        self.chosenDocNumbers = flight.liveChosenDocNumbers
         self.provenance = .previousFlight(
             route: flight.displayName, departure: flight.departureDateTime
         )

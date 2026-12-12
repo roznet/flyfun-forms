@@ -85,6 +85,7 @@ struct flyfun_formsApp: App {
             backfillScheduleInstants()
             backfillStableIDs()
             deleteOrphanDocuments()
+            sweepChosenDocNumbers()
         }
         .task { await preloadAirportData() }
     }
@@ -187,5 +188,11 @@ struct flyfun_formsApp: App {
     /// build; see `StableRecords.deleteOrphanDocuments`.
     private func deleteOrphanDocuments() {
         try? StableRecords.deleteOrphanDocuments(in: sharedModelContainer.mainContext, defaults: .standard)
+    }
+
+    /// Document choices on flights that no longer name an active document;
+    /// see `ChosenDocuments.sweep`.
+    private func sweepChosenDocNumbers() {
+        try? ChosenDocuments.sweep(in: sharedModelContainer.mainContext, defaults: .standard)
     }
 }

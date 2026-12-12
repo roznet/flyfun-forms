@@ -241,6 +241,7 @@ private struct PersonTextFixRow: View {
 }
 
 private struct DocumentFixRow: View {
+    @Environment(\.modelContext) private var modelContext
     @Bindable var document: TravelDocument
     let field: ValidationFix.DocumentField
 
@@ -249,6 +250,7 @@ private struct DocumentFixRow: View {
         case .number:
             TextField("Document Number", text: $document.docNumber)
                 .accessibilityIdentifier("validationFix-documentNumber")
+                .followsDocumentNumber(document, in: modelContext)
         case .type:
             Picker("Document Type", selection: $document.docType) {
                 Text("Passport", comment: "Document type").tag("Passport")
