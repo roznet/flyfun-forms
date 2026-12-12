@@ -284,7 +284,8 @@ final class Flight {
         newFlight.aircraft = aircraft
         newFlight.crew = crew
         newFlight.passengers = passengers
-        newFlight.chosenDocNumbers = chosenDocNumbers
+        let chosen = liveChosenDocNumbers
+        newFlight.chosenDocNumbers = chosen.isEmpty ? nil : chosen
         newFlight.nature = nature
         newFlight.contact = contact
         newFlight.reasonForVisit = reasonForVisit

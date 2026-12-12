@@ -80,14 +80,18 @@ struct PersonEditView: View {
                 } else {
                     scanProcessingResult = processing
                 }
-            } else if newStatus == .noMRZFound {
+            } else if newStatus == .noMRZFound || newStatus == .tooLarge {
                 showScanError = true
             }
         }
         .alert("No Document Found", isPresented: $showScanError) {
             Button("OK") {}
         } message: {
-            Text("No machine-readable zone (MRZ) was found in the file. Try a clearer image or PDF of the passport page.")
+            if imageOCR.status == .tooLarge {
+                Text("This file is too large to scan.")
+            } else {
+                Text("No machine-readable zone (MRZ) was found in the file. Try a clearer image or PDF of the passport page.")
+            }
         }
         #endif
         .sheet(item: $scanProcessingResult) { processing in
@@ -333,6 +337,7 @@ enum DocumentExpiry {
 /// serve the pushed editor on iPhone and the in-place disclosure on a wide
 /// layout.
 struct DocumentFields: View {
+    @Environment(\.modelContext) private var modelContext
     @Bindable var document: TravelDocument
 
     var body: some View {
@@ -343,6 +348,7 @@ struct DocumentFields: View {
         }
         TextField("Document Number", text: $document.docNumber)
             .accessibilityIdentifier("documentNumberField")
+            .followsDocumentNumber(document, in: modelContext)
         TextField("Issuing Country (e.g. FRA)", text: Binding(
             get: { document.issuingCountry ?? "" },
             set: { document.issuingCountry = $0.isEmpty ? nil : $0.uppercased() }

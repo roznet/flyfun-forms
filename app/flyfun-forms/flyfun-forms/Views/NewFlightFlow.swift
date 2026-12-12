@@ -423,7 +423,7 @@ struct NewFlightFlow: View {
             responsibleSource = .chosen
         }
         copiedReasonForVisit = source?.reasonForVisit
-        chosenDocNumbers = source?.chosenDocNumberList ?? []
+        chosenDocNumbers = source?.liveChosenDocNumbers ?? []
     }
 
     /// Begin an import. The clipboard resolves in place; the others present a

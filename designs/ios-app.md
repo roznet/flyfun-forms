@@ -128,7 +128,8 @@ Encrypted file to carry everything to another device (iOS, macOS or Android), pl
 - **Layers.** `Services/DataFileCrypto.swift` (AES-GCM + CommonCrypto PBKDF2, byte-identical to Android) and `Services/Interchange.swift` (Codable records, merge, `InterchangeTime`/`InterchangeDay`) are pure. `Services/DataTransfer.swift` is the only SwiftData edge: `snapshot`, `preview`, `apply`. `Views/MoveMyDataView.swift` holds `MoveMyDataFlow` (state), the two Settings sections, and one `.moveMyDataPresentation` modifier that owns every sheet, file panel and alert.
 - **Export** runs `StableRecords.backfill`, then maps models to records: ids are lowercased uuids, `nil` `updatedAt` becomes `1970-01-01T00:00:00Z`, calendar days use the device zone (same rule as `FlightEditView.dateFmt`), flights use `departureDateTime`/`arrivalDateTime`. `DeletedRecord`s become minimal records with the kind's required fields set to `deletedAt` (`personId: ""` for documents). Orphan documents (no person) are skipped; the launch cleanup turns them into tombstones, which do travel. A tombstone whose uuid is live again is skipped.
 - **Import** is preview then apply. The local side of the merge is live records plus `DeletedRecord`s as tombstone records, so Android's merge rules apply unchanged. `apply` saves pending user edits first, then writes everything in one `withoutStamping` save and calls `rollback()` on any error. Records keep the file's id and `updatedAt`; a local tombstone for a uuid the import writes is deleted; a file tombstone deletes the record and writes (or advances) a `DeletedRecord`; a deleted person takes their documents, each tombstoned at the person's `deletedAt`. Documents are applied before people are removed, so one the file still lists live under a deleted person (Android before #44) goes with them; one whose person resolves nowhere is skipped. Membership of each written flight is replaced wholesale from `flightPeople` in `seatOrder`.
-- **Passphrase** is normalised inside `DataFileCrypto` (trim, NFC, case kept), held only in `MoveMyDataFlow` memory, and shown once after a successful save.
+- **Passphrase** is normalised inside `DataFileCrypto` (trim, NFC, case kept), held only in `MoveMyDataFlow` memory, and shown once after a successful save. Entry fields are `SecureField`s with a show toggle (the export suggestion starts shown, to be written down) and `.privacySensitive()`.
+- **Limits.** A picked file over 50 MB is refused before it is read (`BoundedFileRead`, also used by the people CSV import). `updatedAt` / `deletedAt` more than a day ahead of this device's clock are read as now (`InterchangeMerge.clampingFutureTimestamps`), so a bad clock or a crafted file cannot win every later merge. After an export, and at launch, `ExportStaging` deletes any file with the export names left in tmp/ or Caches/ by the export panel.
 - **Fixtures** shared with Android live in `app/fixtures/move-my-data/` (see its README); `MoveMyDataTests` and Android's `MoveMyDataFixturesTest` each decrypt the other platform's file.
 
 ### Document Resolution
@@ -137,6 +138,7 @@ A person can have multiple travel documents (e.g., French + UK passport). `Docum
 
 0. **Active filter** — only active documents (`isActive == true`) are considered; inactive ones are skipped
 1. **Flight choice** — if the pilot picked a document for this person on this flight, use it. Stored on `Flight.chosenDocNumbers` by document number (stable across launches and devices, syncs via CloudKit, unlike a model identifier), set from the document menu under the person's name in the Crew/Passengers rows, which appears for people with more than one active document. `copyCommon` carries it to duplicated legs.
+   A stored number is personal data, so it never outlives its document (`Services/ChosenDocuments.swift`): deleting a document or person removes its number from every flight (in `deleteRecordingTombstone`), editing a number renames it on every flight (`followsDocumentNumber` on the number fields), copying a flight forward (`copyCommon`, `FlightDraft(repeating:)`, the people step's "same crew as") carries only numbers of active documents of the people on board, and a launch sweep drops numbers matching no active document once this device has seen them unmatched for a day (the same sync-race margin as the orphan-document cleanup; only flight uuids are kept in UserDefaults).
 2. **Region match** — `AirportRegion` (exact ICAO, then prefix) → region; Schengen and EU non-Schengen (Ireland, Cyprus) prefer an EU/Schengen-issued document, UK prefers GBR. Table and its fixes: `stay-report.md`
 3. **Tiebreak** — latest expiry date among matching documents
 4. **Fallback** — single document used directly; no documents → nil
@@ -210,7 +212,7 @@ Two export paths per form: **Share** (generic share sheet) and **Email** (pre-po
 - **Share:** `UIActivityViewController` on iOS, custom `MacShareView` (save/copy/Finder reveal) on macOS
 - **Email:** `MFMailComposeViewController` on iOS, `NSSharingService.composeEmail` on macOS. Pre-fills to/cc from `email_overrides` or `send_to` in the mapping, subject/body from `POST /email-text` (with language preference: local, English, or both). Falls back to client-side subject/body if the server call fails.
 
-**Generated files are personal data** (filled passports), so their lifetime is owned by `GeneratedFormFiles`: iOS deletes on share-sheet close and right after the mail composer has read the attachment; macOS deletes on Done/close/Save but keeps the file after Open, Reveal, a sharing service or Mail (the receiving app reads it later), relying on the 15-minute sweep before the next form and the clear at launch. Don't write a form anywhere else — `SECURITY_AUDIT.md` §16 regressed once when QuickLook's cleanup was removed with QuickLook.
+**Generated files are personal data** (filled passports), so their lifetime is owned by `GeneratedFormFiles`: iOS deletes on share-sheet close and right after the mail composer has read the attachment; macOS deletes on Done/close/Save but keeps the file after Open, Reveal, a sharing service or Mail (the receiving app reads it later), relying on the 15-minute sweep before the next form and the clear at launch. Don't write a form anywhere else — `SECURITY_AUDIT.md` §16 regressed once when QuickLook's cleanup was removed with QuickLook. On iOS the file is written with complete file protection. Forms older than 5 minutes are also swept whenever the scene leaves `.active`, and the macOS app removes them all when it quits.
 
 Email language preference is stored in `@AppStorage("emailLanguage")` with options: `.local`, `.english`, `.both`.
 
@@ -224,6 +226,8 @@ Forms with `kind == "web"` are airports' own web pages. `FlightEditView` lists t
 4. A banner reports how many fields were filled and flags any not found; **Fill Again** re-applies the plan. The pilot submits on the page — the app never does
 
 It fills only after the *first* load, since submitting a RedAtlas form loads a confirmation page that must not be refilled.
+
+The plan is applied only to a page that is https on the plan URL's own host (`WebFormOrigin`), for the first fill and for Fill Again; a main-frame navigation to any other host is cancelled and opened in the system browser. The fill script runs in the page's content world, not an isolated one: it drives the page's own flatpickr and jQuery autocomplete state, which an isolated world cannot see.
 
 For forms with `hasReturnFlight` (the book-out), `buildRequest` sends `returnFlight`: looking forward from this departure (within two weeks), the first flight whose destination is the form's airport — e.g. EGTF → LFRM, then LFRM → EGTF the next day. A local flight is its own return. Its people count is that leg's crew + passengers. This is separate from the connecting-flight search, which for a departure looks *back* at the previous arrival. Phone and email come from the responsible person (the same `telephone` / `email` extra-field auto-fill as documents); the row prompts for one when missing.
 
@@ -245,6 +249,14 @@ All three navigate to the new flight immediately via `switchToFlight(_:)`.
 The responsible person picker uses `SinglePersonPickerView` (searchable, single-select, sorted by usual crew then recent flights). When a responsible person is set:
 - The API request's `flight.contact` is their `displayName`. The stored `flight.contact` is set to their phone, for older builds that read it, and is sent only when there is no responsible person
 - Extra fields `telephone` and `email` are auto-filled from the person's phone/email if not already set
+
+### Privacy cover (iOS)
+
+`privacyCoverWhenInactive()` on the root puts a plain window above everything (sheets and full-screen covers included) while the scene is not `.active`, so the app-switcher snapshot shows no person, document, scanner or passphrase. It does not block screenshots of the running app. No macOS equivalent: people and documents are edited in the main window, which must stay capturable, and `NSWindow.sharingType = .none` is not reliably honoured by ScreenCaptureKit-based capture on recent macOS.
+
+### Document scan limits
+
+`ImageOCRManager` refuses files and photos over 50 MB (`.tooLarge`), tries at most the first 5 PDF pages, renders PDF pages at 300 dpi capped at 3000 px on the longest side, and decodes images through ImageIO downsampling to the same 3000 px.
 
 ## Usage Examples
 

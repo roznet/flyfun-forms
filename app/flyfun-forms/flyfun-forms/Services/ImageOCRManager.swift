@@ -1,5 +1,6 @@
 import Vision
 import PDFKit
+import ImageIO
 #if os(iOS)
 import UIKit
 #else
@@ -11,6 +12,8 @@ enum ImageScanStatus: Equatable {
     case processing
     case success
     case noMRZFound
+    /// The file or photo is over `ImageOCRManager.maxInputBytes`.
+    case tooLarge
 }
 
 @Observable
@@ -36,11 +39,71 @@ final class ImageOCRManager {
     }
     #endif
 
+    // MARK: - Limits
+    //
+    // A passport page needs neither a huge file nor a huge bitmap. Without
+    // limits a large PDF or a very high-resolution image is rendered in full,
+    // page after page, which can exhaust memory.
+
+    /// Largest file or photo accepted, in bytes.
+    static let maxInputBytes = 50 * 1024 * 1024
+    /// PDF pages tried before giving up (the same as Android).
+    static let maxPDFPages = 5
+    /// Longest side, in pixels, of what is handed to Vision.
+    static let maxPixelSide: CGFloat = 3000
+
+    /// Pages of a `pageCount`-page PDF that are scanned.
+    static func pagesToScan(pageCount: Int) -> Int {
+        max(0, min(pageCount, maxPDFPages))
+    }
+
+    /// The scale a PDF page of `size` points is rendered at: 300 dpi, or less
+    /// when that would make the longest side exceed `maxPixelSide`.
+    static func renderScale(for size: CGSize) -> CGFloat {
+        let dpiScale: CGFloat = 300.0 / 72.0
+        let longest = max(size.width, size.height)
+        guard longest > 0 else { return dpiScale }
+        return min(dpiScale, maxPixelSide / longest)
+    }
+
+    /// Decodes `data` with its longest side at most `maxPixelSide`, without
+    /// first decoding it at full size. Applies the EXIF orientation.
+    static func downsampledImage(from data: Data, maxPixelSide: CGFloat = maxPixelSide) -> CGImage? {
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(maxPixelSide),
+        ] as CFDictionary
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
+    }
+
+    /// Scan encoded image data (a picked photo, an image file).
+    func scan(imageData data: Data) {
+        guard data.count <= Self.maxInputBytes else {
+            status = .tooLarge
+            return
+        }
+        guard let cgImage = Self.downsampledImage(from: data) else {
+            status = .noMRZFound
+            return
+        }
+        scan(cgImage: cgImage)
+    }
+
     /// Scan a file URL (PDF or image) for MRZ data.
     /// Handles security-scoped resource access, PDF rasterization, and image loading.
     func scan(url: URL) {
         let didAccess = url.startAccessingSecurityScopedResource()
         defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+
+        // Checked before anything is read.
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > Self.maxInputBytes {
+            status = .tooLarge
+            return
+        }
 
         let ext = url.pathExtension.lowercased()
         if ext == "pdf" {
@@ -56,19 +119,7 @@ final class ImageOCRManager {
                 status = .noMRZFound
                 return
             }
-            #if os(iOS)
-            guard let image = UIImage(data: data) else {
-                status = .noMRZFound
-                return
-            }
-            scan(image: image)
-            #else
-            guard let image = NSImage(data: data) else {
-                status = .noMRZFound
-                return
-            }
-            scan(image: image)
-            #endif
+            scan(imageData: data)
         }
     }
 
@@ -97,18 +148,23 @@ final class ImageOCRManager {
     private func scanPDFPages(_ pdf: PDFDocument) {
         status = .processing
         result = nil
-        let scale: CGFloat = 300.0 / 72.0
+        let pages = Self.pagesToScan(pageCount: pdf.pageCount)
 
         Task.detached { [weak self] in
-            for i in 0..<pdf.pageCount {
+            for i in 0..<pages {
                 guard let page = pdf.page(at: i) else { continue }
                 let pageRect = page.bounds(for: .mediaBox)
+                let scale = Self.renderScale(for: pageRect.size)
                 let width = pageRect.width * scale
                 let height = pageRect.height * scale
 
                 let cgImage: CGImage?
                 #if os(iOS)
-                let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height))
+                // One pixel per point: the default format would multiply
+                // by the screen scale, past `maxPixelSide`.
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
                 let uiImage = renderer.image { ctx in
                     UIColor.white.setFill()
                     ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))

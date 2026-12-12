@@ -62,8 +62,8 @@ final class MoveMyDataFlow {
     private var afterSheet: (() -> Void)?
     private var afterAlert: Notice?
 
-    static let encryptedFilename = "flyfun-forms-data.ffdata"
-    static let plainFilename = "flyfun-forms-export.json"
+    nonisolated static let encryptedFilename = "flyfun-forms-data.ffdata"
+    nonisolated static let plainFilename = "flyfun-forms-export.json"
 
     // MARK: Export
 
@@ -108,6 +108,7 @@ final class MoveMyDataFlow {
 
     func exportFinished(_ result: Result<URL, Error>) {
         exportFile = nil
+        ExportStaging.removeStagedExports()
         defer { savedPassphrase = nil; exportPassphrase = "" }
         switch result {
         case .success:
@@ -141,7 +142,7 @@ final class MoveMyDataFlow {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
-                let data = try Data(contentsOf: url)
+                let data = try BoundedFileRead.data(contentsOf: url)
                 // The file panel is still closing; see `afterSheet`.
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
@@ -392,8 +393,8 @@ private struct ExportPassphraseSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Passphrase", text: $flow.exportPassphrase)
-                        .passphraseField()
+                    // Shown at first: the suggestion is meant to be written down.
+                    PassphraseField("Passphrase", text: $flow.exportPassphrase, initiallyRevealed: true)
                     Button("Suggest Another") { flow.suggestAnotherPassphrase() }
                 } footer: {
                     Text("The file is encrypted with this passphrase. Keep the suggestion or type your own: you will need it on the other device.")
@@ -428,8 +429,7 @@ private struct ImportPassphraseSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Passphrase from the other device", text: $flow.importPassphrase)
-                        .passphraseField()
+                    PassphraseField("Passphrase from the other device", text: $flow.importPassphrase)
                         .onSubmit { flow.openWithPassphrase(in: modelContext) }
                 } footer: {
                     if let error = flow.importPassphraseError {
@@ -458,9 +458,44 @@ private struct ImportPassphraseSheet: View {
     }
 }
 
+/// A passphrase entry, hidden unless the user shows it, and redacted from
+/// widgets and privacy-sensitive snapshots either way.
+private struct PassphraseField: View {
+    let title: LocalizedStringKey
+    @Binding var text: String
+    @State private var revealed: Bool
+
+    init(_ title: LocalizedStringKey, text: Binding<String>, initiallyRevealed: Bool = false) {
+        self.title = title
+        self._text = text
+        self._revealed = State(initialValue: initiallyRevealed)
+    }
+
+    var body: some View {
+        HStack {
+            Group {
+                if revealed {
+                    TextField(title, text: $text)
+                } else {
+                    SecureField(title, text: $text)
+                }
+            }
+            .passphraseField()
+            .privacySensitive()
+            Button {
+                revealed.toggle()
+            } label: {
+                Image(systemName: revealed ? "eye.slash" : "eye")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(revealed ? Text("Hide Passphrase") : Text("Show Passphrase"))
+        }
+    }
+}
+
 private extension View {
-    /// A passphrase is read off one screen and typed on another: shown in the
-    /// clear, never auto-corrected or auto-capitalised (case matters).
+    /// A passphrase is read off one screen and typed on another: never
+    /// auto-corrected or auto-capitalised (case matters).
     func passphraseField() -> some View {
         #if os(iOS)
         self

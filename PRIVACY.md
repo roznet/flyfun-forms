@@ -93,7 +93,7 @@ Your data is in two places, so a full copy comes in two parts, both as machine-r
 
 - **Delete Account** (Settings) permanently deletes your FlyFun account and your usage records from our server. It is the same account as [FlyFun Weather](https://weather.flyfun.aero)'s, so you can no longer sign in to either app with it. It does **not** delete the people, aircraft, flights and trips in the app, because those were never on our server.
 - **Without the app** — if you no longer have the app, email [privacy@flyfun.aero](mailto:privacy@flyfun.aero) from the address you sign in with and ask for your FlightForms account to be deleted. It is deleted as **Delete Account** would, and you get a reply once it is done. The account is shared with [FlyFun Weather](https://weather.flyfun.aero), so this also ends your FlyFun Weather sign-in.
-- **Deleting a person** deletes their travel documents with them. On iPhone, iPad and Mac this also removes them from your iCloud.
+- **Deleting a person** deletes their travel documents with them. On iPhone, iPad and Mac this also removes them from your iCloud, and their document numbers are removed from your flights.
 - **Delete All Data** (Settings) deletes every person, travel document, aircraft, flight and trip from the app. On iPhone, iPad and Mac this also removes them from your iCloud, and so from all your devices signed in to the same Apple ID. It does not affect your account.
 - A small record of form costs is kept for accounting after an account is deleted. It is keyed by a random identifier that no longer maps to anyone once the account is gone.
 
@@ -107,7 +107,7 @@ Your data is in two places, so a full copy comes in two parts, both as machine-r
 
 ## Temporary Files
 
-When you generate a form, the filled file is written to the app's temporary storage on your device so it can be saved, shared or emailed. On iPhone, iPad and Android the app deletes it as soon as the share sheet or mail composer closes. On a Mac, if you open the form in another app, reveal it in Finder, or send it with Mail or a sharing service, the file is kept briefly because that app is still reading it; it is deleted when you next generate a form (once it is more than 15 minutes old) or the next time the app starts. The file never leaves your device unless you send it, and it is covered by the same at-rest encryption as the rest of the app's data.
+When you generate a form, the filled file is written to the app's temporary storage on your device so it can be saved, shared or emailed. On iPhone, iPad and Android the app deletes it as soon as the share sheet or mail composer closes. On a Mac, if you open the form in another app, reveal it in Finder, or send it with Mail or a sharing service, the file is kept briefly because that app is still reading it; it is deleted once it is more than 5 minutes old when you switch away from the app, when you quit it, or the next time the app starts. On iPhone and iPad the file is also encrypted while the device is locked. The file never leaves your device unless you send it, and it is covered by the same at-rest encryption as the rest of the app's data.
 
 ## Sending Forms to the Authorities
 
