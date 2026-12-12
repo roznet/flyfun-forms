@@ -91,7 +91,7 @@ Your data is in two places, so a full copy comes in two parts, both as machine-r
 
 ## Deleting Your Data
 
-- **Delete Account** (Settings) permanently deletes your FlightForms account and your usage records from our server. It does **not** delete the people, aircraft, flights and trips in the app, because those were never on our server.
+- **Delete Account** (Settings) permanently deletes your FlyFun account and your usage records from our server. It is the same account as [FlyFun Weather](https://weather.flyfun.aero)'s, so you can no longer sign in to either app with it. It does **not** delete the people, aircraft, flights and trips in the app, because those were never on our server.
 - **Without the app** — if you no longer have the app, email [privacy@flyfun.aero](mailto:privacy@flyfun.aero) from the address you sign in with and ask for your FlightForms account to be deleted. It is deleted as **Delete Account** would, and you get a reply once it is done. The account is shared with [FlyFun Weather](https://weather.flyfun.aero), so this also ends your FlyFun Weather sign-in.
 - **Deleting a person** deletes their travel documents with them. On iPhone, iPad and Mac this also removes them from your iCloud.
 - **Delete All Data** (Settings) deletes every person, travel document, aircraft, flight and trip from the app. On iPhone, iPad and Mac this also removes them from your iCloud, and so from all your devices signed in to the same Apple ID. It does not affect your account.
