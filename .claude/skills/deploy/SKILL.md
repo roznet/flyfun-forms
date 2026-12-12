@@ -14,12 +14,18 @@ The project directory on the server is `flyfun-forms`.
 1. Ensure the working tree is clean (`git status`)
 2. Ensure we are on the `main` branch
 3. Show the commits that will be deployed: `git log --oneline origin/main..HEAD`
-4. Ask the user to confirm before proceeding
+4. Run the test suite with the locked dependencies. **If anything fails, stop: do not push or deploy.** Report the failures to the user.
+   ```
+   source venv/bin/activate
+   pip install -q --require-hashes -r requirements.lock && pip install -q -e '.[dev]' && pip check
+   python -m pytest -q
+   ```
+5. Ask the user to confirm before proceeding
 
 ## Deploy steps
 
 1. Push to remote: `git push origin main`
-2. If `flyfun-common` was updated on PyPI since last deploy, bump the version pin in `pyproject.toml` (e.g., `>=0.1.1`) so Docker's layer cache is invalidated.
+2. Dependencies come from `requirements.lock` (hash-pinned), not from whatever PyPI serves at build time. To take a `flyfun-common` release (or any upgrade), bump the pin in `pyproject.toml` if needed, run `scripts/lock.sh --upgrade-package flyfun-common`, re-run the tests, and commit both files before deploying. The image build fails at `pip check` if `pyproject.toml` asks for a version the lock doesn't have.
 3. SSH to the server and deploy:
    ```
    ssh <user>@<server> "cd flyfun-forms && git pull && docker compose up -d --build"

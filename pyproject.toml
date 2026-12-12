@@ -13,7 +13,7 @@ dependencies = [
     "uvicorn>=0.27,<1.0",
     "itsdangerous>=2.1,<3.0",
     "pymysql>=1.1,<2.0",
-    "pypdf>=4.0,<5.0",
+    "pypdf>=6.21,<7",
     "python-docx>=1.0,<2.0",
     "openpyxl>=3.1,<4.0",
     "euro-aip>=0.18.0,<1.0",  # 0.18: customs contacts, for scripts/sync_aip_emails.py
@@ -22,6 +22,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Test suite (CI: .github/workflows/python-tests.yml)
+dev = ["pytest>=8,<10", "httpx>=0.27,<1"]
 # scripts/asc.py (App Store Connect staging) — developer machine only, never
 # installed in the server image
 release = ["pyjwt[crypto]>=2.8", "requests>=2.31", "python-dotenv>=1.0", "google-auth>=2.20"]
