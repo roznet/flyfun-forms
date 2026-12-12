@@ -37,7 +37,12 @@ struct GeneratedFormFiles {
         // The server's name, but never a path: a "/" would escape the directory.
         let safeName = filename.replacingOccurrences(of: "/", with: "_")
         let url = directory.appendingPathComponent(["", ".", ".."].contains(safeName) ? "form" : safeName)
+        #if os(iOS)
+        // Unreadable while the device is locked.
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
         try data.write(to: url, options: .atomic)
+        #endif
         return url
     }
 
