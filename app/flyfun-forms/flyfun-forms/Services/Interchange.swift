@@ -88,8 +88,8 @@ struct ExportedBy: Codable, Equatable {
 /// The shape every mergeable record shares.
 protocol InterchangeRecord: Equatable {
     var id: String { get }
-    var updatedAt: String { get }
-    var deletedAt: String? { get }
+    var updatedAt: String { get set }
+    var deletedAt: String? { get set }
 }
 
 struct PersonRecord: InterchangeRecord, Codable {
@@ -462,7 +462,7 @@ enum InterchangeMerge {
     /// - Throws: ``Failure/notOurFile`` when the data is not one of our files,
     ///   ``Failure/newerVersion`` for a version this build cannot read. Better
     ///   to say so than to half-import.
-    static func decode(_ data: Data) throws -> InterchangeDocument {
+    static func decode(_ data: Data, now: Date = .now) throws -> InterchangeDocument {
         let document: InterchangeDocument
         do {
             document = try JSONDecoder().decode(InterchangeDocument.self, from: data)
@@ -471,7 +471,39 @@ enum InterchangeMerge {
         }
         guard document.format == InterchangeDocument.format else { throw Failure.notOurFile }
         guard document.version <= InterchangeDocument.version else { throw Failure.newerVersion }
-        return document
+        return clampingFutureTimestamps(document, now: now)
+    }
+
+    /// How far ahead of this device's clock a file's timestamp may be before
+    /// it is treated as written now: room for clock skew between devices.
+    static let maxClockSkew: TimeInterval = 24 * 60 * 60
+
+    /// `document` with every `updatedAt` / `deletedAt` later than
+    /// `now + maxClockSkew` set to `now`. A far-future timestamp would
+    /// otherwise win every later merge, on this device and on any device the
+    /// data is moved to next.
+    static func clampingFutureTimestamps(_ document: InterchangeDocument, now: Date) -> InterchangeDocument {
+        let limit = now.addingTimeInterval(maxClockSkew)
+        let nowString = InterchangeTime.format(now)
+        func clamp(_ value: String) -> String {
+            guard let date = InterchangeTime.parse(value), date > limit else { return value }
+            return nowString
+        }
+        func clamped<T: InterchangeRecord>(_ records: [T]) -> [T] {
+            records.map { record in
+                var record = record
+                record.updatedAt = clamp(record.updatedAt)
+                record.deletedAt = record.deletedAt.map(clamp)
+                return record
+            }
+        }
+        var result = document
+        result.people = clamped(document.people)
+        result.travelDocuments = clamped(document.travelDocuments)
+        result.aircraft = clamped(document.aircraft)
+        result.trips = clamped(document.trips)
+        result.flights = clamped(document.flights)
+        return result
     }
 }
 

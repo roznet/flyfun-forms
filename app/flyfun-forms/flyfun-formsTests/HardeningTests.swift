@@ -117,3 +117,51 @@ struct InputLimitTests {
         #expect(try BoundedFileRead.data(contentsOf: url, maxBytes: 4096).count == 2048)
     }
 }
+
+@Suite("Imported timestamps from the future")
+struct FutureTimestampTests {
+    let now = InterchangeTime.parse("2026-12-01T12:00:00Z")!
+    let past = "2026-11-30T08:00:00Z"
+    let soon = "2026-12-02T06:00:00Z"   // inside the one-day skew
+    let far = "2099-01-01T00:00:00Z"
+
+    private func decode(_ json: String) throws -> InterchangeDocument {
+        try InterchangeMerge.decode(Data(json.utf8), now: now)
+    }
+
+    @Test("updatedAt and deletedAt more than a day ahead become now")
+    func clampsFarFuture() throws {
+        let document = try decode("""
+            {"format":"flyfun-forms/data","version":1,"exportedAt":"\(past)",
+             "people":[{"id":"a","updatedAt":"\(far)"},{"id":"b","updatedAt":"\(far)","deletedAt":"\(far)"}],
+             "flights":[{"id":"f","departureInstant":"\(far)","arrivalInstant":"\(far)","updatedAt":"\(far)"}]}
+            """)
+        let nowString = InterchangeTime.format(now)
+        #expect(document.people.map(\.updatedAt) == [nowString, nowString])
+        #expect(document.people.last?.deletedAt == nowString)
+        #expect(document.flights.first?.updatedAt == nowString)
+        // Only the versioning timestamps: a flight may well be planned years ahead.
+        #expect(document.flights.first?.departureInstant == far)
+    }
+
+    @Test("Past timestamps and small clock skew are kept")
+    func keepsReasonable() throws {
+        let document = try decode("""
+            {"format":"flyfun-forms/data","version":1,"exportedAt":"\(past)",
+             "people":[{"id":"a","updatedAt":"\(past)"},{"id":"b","updatedAt":"\(soon)"}]}
+            """)
+        #expect(document.people.map(\.updatedAt) == [past, soon])
+    }
+
+    @Test("A clamped record no longer beats a later local edit")
+    func clampedLosesToLaterEdit() throws {
+        let document = try decode("""
+            {"format":"flyfun-forms/data","version":1,"exportedAt":"\(past)",
+             "people":[{"id":"a","updatedAt":"\(far)"}]}
+            """)
+        let local = [PersonRecord(id: "a", updatedAt: "2026-12-01T13:00:00Z")]
+        let outcome = InterchangeMerge.merge(local: local, incoming: document.people)
+        #expect(outcome.update.isEmpty)
+        #expect(outcome.unchanged == 1)
+    }
+}
