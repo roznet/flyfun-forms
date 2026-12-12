@@ -13,6 +13,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import java.io.File
 
 sealed interface TransferState {
@@ -118,8 +120,29 @@ class DataTransferViewModel(
     }
 
     fun reset() {
+        // The export dialog closing is the pilot saying they are done with
+        // the file: it goes now, not at the next sweep (audit D12).
+        (_state.value as? TransferState.Exported)?.let { discard(it.file) }
         pending = null
         _state.value = TransferState.Idle
+    }
+
+    /** Saved elsewhere: the plaintext export's copy here is no longer needed. */
+    fun saved(file: File) {
+        if (FormFiles.isPlaintextExport(file)) discard(file)
+    }
+
+    /** Back from a share: the plaintext export goes once the target has had a moment to read it. */
+    fun shared(file: File) {
+        if (!FormFiles.isPlaintextExport(file)) return
+        viewModelScope.launch {
+            delay(FormFiles.PLAINTEXT_SHARE_GRACE.toMillis())
+            discard(file)
+        }
+    }
+
+    private fun discard(file: File) {
+        viewModelScope.launch(Dispatchers.IO) { file.delete() }
     }
 
     // Same directory as generated forms, so the same purge clears exports.

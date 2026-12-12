@@ -1176,10 +1176,15 @@ private fun SignInScreen(notice: String?, onSignIn: (SignInProvider) -> Unit, on
  * FileUriExposedException since API 24, and this one is well above that.
  */
 private fun shareFile(context: Context, file: File) {
+    shareIntent(context, file)?.let(context::startActivity)
+}
+
+/** The share sheet for [file], or null (and a toast) when it has been cleared already. */
+private fun shareIntent(context: Context, file: File): Intent? {
     // Cleared after a while in the background (FormFiles); regenerating is one tap.
     if (!file.exists()) {
         android.widget.Toast.makeText(context, context.getString(R.string.app_file_cleared), android.widget.Toast.LENGTH_LONG).show()
-        return
+        return null
     }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -1187,7 +1192,7 @@ private fun shareFile(context: Context, file: File) {
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, context.getString(R.string.app_share_file, file.name)))
+    return Intent.createChooser(intent, context.getString(R.string.app_share_file, file.name))
 }
 
 
@@ -1286,6 +1291,7 @@ private fun androidx.navigation.NavGraphBuilder.settingsRoute(
                     }
                     val message = if (ok) R.string.settings_file_saved else R.string.app_could_not_write_file
                     android.widget.Toast.makeText(context, context.getString(message), android.widget.Toast.LENGTH_SHORT).show()
+                    if (ok) vm.saved(file)
                 }
             }
         }
@@ -1295,6 +1301,16 @@ private fun androidx.navigation.NavGraphBuilder.settingsRoute(
         val saveJson = androidx.activity.compose.rememberLauncherForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"), onSaved,
         )
+
+        // Shared for a result only to learn when the share is over, so the
+        // plaintext export can be deleted (DataTransferViewModel.shared).
+        var sharing by rememberSaveable { mutableStateOf<String?>(null) }
+        val share = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+        ) {
+            sharing?.let { vm.shared(File(it)) }
+            sharing = null
+        }
 
         SettingsScreen(
             state = state,
@@ -1311,7 +1327,12 @@ private fun androidx.navigation.NavGraphBuilder.settingsRoute(
                 }
             },
             onConfirmImport = { vm.confirmImport() },
-            onShare = { shareFile(context, it) },
+            onShare = { file ->
+                shareIntent(context, file)?.let {
+                    sharing = file.path
+                    share.launch(it)
+                }
+            },
             onSave = { file ->
                 if (!file.exists()) {
                     android.widget.Toast.makeText(context, context.getString(R.string.app_file_cleared), android.widget.Toast.LENGTH_LONG).show()
