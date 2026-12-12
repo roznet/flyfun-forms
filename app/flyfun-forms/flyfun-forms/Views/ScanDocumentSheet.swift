@@ -75,6 +75,10 @@ struct ScanDocumentSheet: View {
                     Label("No MRZ found in image. Try another photo.", systemImage: "exclamationmark.triangle")
                         .font(.callout)
                         .foregroundStyle(.orange)
+                } else if imageOCR.status == .tooLarge {
+                    Label("This file is too large to scan.", systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
                 }
 
                 Spacer()
@@ -104,9 +108,8 @@ struct ScanDocumentSheet: View {
             .onChange(of: selectedPhoto) { _, newItem in
                 guard let newItem else { return }
                 Task {
-                    if let data = try? await newItem.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        imageOCR.scan(image: image)
+                    if let data = try? await newItem.loadTransferable(type: Data.self) {
+                        imageOCR.scan(imageData: data)
                     }
                 }
             }

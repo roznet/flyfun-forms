@@ -5558,6 +5558,52 @@
           }
         }
       }
+    },
+    "This file is too large to scan." : {
+      "comment" : "Document scan: the chosen image or PDF is over the size limit",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Datei ist zu groß zum Scannen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Este archivo es demasiado grande para escanearlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ce fichier est trop volumineux pour être analysé."
+          }
+        }
+      }
+    },
+    "This file is too large to open (the limit is %lld MB)." : {
+      "comment" : "Import: the chosen file is over the size limit; the argument is the limit in megabytes",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Datei ist zu groß zum Öffnen (Grenze: %lld MB)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Este archivo es demasiado grande para abrirlo (límite: %lld MB)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ce fichier est trop volumineux pour être ouvert (limite : %lld Mo)."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

@@ -165,7 +165,7 @@ struct PeopleListView: View {
             }
             defer { url.stopAccessingSecurityScopedResource() }
             do {
-                let data = try Data(contentsOf: url)
+                let data = try BoundedFileRead.data(contentsOf: url)
                 let (imported, documentsAdded, skipped) = try PeopleCSVImporter.importInto(modelContext, from: data)
                 var parts: [String] = []
                 if imported > 0 { parts.append(String(localized: "\(imported) imported")) }

@@ -80,14 +80,18 @@ struct PersonEditView: View {
                 } else {
                     scanProcessingResult = processing
                 }
-            } else if newStatus == .noMRZFound {
+            } else if newStatus == .noMRZFound || newStatus == .tooLarge {
                 showScanError = true
             }
         }
         .alert("No Document Found", isPresented: $showScanError) {
             Button("OK") {}
         } message: {
-            Text("No machine-readable zone (MRZ) was found in the file. Try a clearer image or PDF of the passport page.")
+            if imageOCR.status == .tooLarge {
+                Text("This file is too large to scan.")
+            } else {
+                Text("No machine-readable zone (MRZ) was found in the file. Try a clearer image or PDF of the passport page.")
+            }
         }
         #endif
         .sheet(item: $scanProcessingResult) { processing in

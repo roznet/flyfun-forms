@@ -1,5 +1,7 @@
 import Testing
 import Foundation
+import CoreGraphics
+import ImageIO
 @testable import flyfun_forms
 
 @Suite("Web form fills only on the form's own site")
@@ -48,5 +50,70 @@ struct CSVFieldTests {
         #expect(CSVExportDocument.csvField("a,b") == "\"a,b\"")
         #expect(CSVExportDocument.csvField("say \"hi\"") == "\"say \"\"hi\"\"\"")
         #expect(CSVExportDocument.csvField("a\r\nb") == "\"a\r\nb\"")
+    }
+}
+
+@Suite("Scan and import size limits")
+struct InputLimitTests {
+
+    private func pngData(width: Int, height: Int) throws -> Data {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let context = try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let image = try #require(context.makeImage())
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return data as Data
+    }
+
+    @Test("At most five PDF pages are scanned")
+    func pageCap() {
+        #expect(ImageOCRManager.pagesToScan(pageCount: 1) == 1)
+        #expect(ImageOCRManager.pagesToScan(pageCount: 5) == 5)
+        #expect(ImageOCRManager.pagesToScan(pageCount: 400) == 5)
+    }
+
+    @Test("PDF pages render at 300 dpi up to 3000 px on the longest side")
+    func renderScaleCap() {
+        let card = CGSize(width: 243, height: 153)
+        #expect(abs(ImageOCRManager.renderScale(for: card) - 300.0 / 72.0) < 1e-9)
+        // A4 at 300 dpi would be 3508 px tall.
+        let a4 = CGSize(width: 595, height: 842)
+        #expect(abs(a4.height * ImageOCRManager.renderScale(for: a4) - 3000) < 0.5)
+        let poster = CGSize(width: 14_400, height: 14_400)
+        #expect(abs(poster.width * ImageOCRManager.renderScale(for: poster) - 3000) < 0.5)
+    }
+
+    @Test("Images are decoded no larger than 3000 px")
+    func downsamples() throws {
+        let image = try #require(ImageOCRManager.downsampledImage(from: try pngData(width: 4000, height: 1000)))
+        #expect(max(image.width, image.height) <= 3000)
+        let small = try #require(ImageOCRManager.downsampledImage(from: try pngData(width: 800, height: 600)))
+        #expect(small.width == 800 && small.height == 600)
+    }
+
+    @Test("Image data over the byte limit is refused before decoding")
+    func imageByteCap() {
+        let manager = ImageOCRManager()
+        manager.scan(imageData: Data(count: ImageOCRManager.maxInputBytes + 1))
+        #expect(manager.status == .tooLarge)
+    }
+
+    @Test("A picked file over the limit is refused, one under it is read")
+    func boundedRead() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bounded-\(UUID().uuidString).bin")
+        try Data(count: 2048).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        #expect(throws: BoundedFileRead.TooLarge(maxBytes: 1024)) {
+            try BoundedFileRead.data(contentsOf: url, maxBytes: 1024)
+        }
+        #expect(try BoundedFileRead.data(contentsOf: url, maxBytes: 4096).count == 2048)
     }
 }

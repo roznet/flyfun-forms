@@ -141,7 +141,7 @@ final class MoveMyDataFlow {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
-                let data = try Data(contentsOf: url)
+                let data = try BoundedFileRead.data(contentsOf: url)
                 // The file panel is still closing; see `afterSheet`.
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
