@@ -48,28 +48,6 @@
         }
       }
     },
-    "Deletes your FlightForms account and its usage records on the server. People, aircraft, flights and trips stay on this device and in iCloud." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Löscht Ihr FlightForms-Konto und seine Nutzungsdaten auf dem Server. Personen, Luftfahrzeuge, Flüge und Reisen bleiben auf diesem Gerät und in iCloud."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Elimina su cuenta de FlightForms y sus registros de uso en el servidor. Las personas, aeronaves, vuelos y viajes permanecen en este dispositivo y en iCloud."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Supprime votre compte FlightForms et ses données d'utilisation sur le serveur. Les personnes, aéronefs, vols et voyages restent sur cet appareil et dans iCloud."
-          }
-        }
-      }
-    },
     "How I use your details for this flight\n\nI keep your name and travel-document details in the FlightForms app on my own devices, synced through my private iCloud account. I use them only to fill in the customs, immigration and airport forms this flight requires, and I send those forms to the authorities that ask for them. The FlightForms server fills each form and keeps no copy. Ask me any time to see, correct or delete your details.\n\nMore: %@" : {
       "comment" : "Text a pilot shares with passengers about how their details are used. The argument is the privacy policy URL.",
       "localizations" : {
@@ -199,28 +177,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Supprime les personnes, documents, aéronefs, vols et voyages de tous vos appareils. Vous restez connecté."
-          }
-        }
-      }
-    },
-    "This permanently deletes your FlightForms account and its usage records on the server. It cannot be undone. People, aircraft, flights and trips stay on this device and in iCloud: use Delete All Data to remove them." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Damit werden Ihr FlightForms-Konto und seine Nutzungsdaten auf dem Server endgültig gelöscht. Dies kann nicht rückgängig gemacht werden. Personen, Luftfahrzeuge, Flüge und Reisen bleiben auf diesem Gerät und in iCloud: Verwenden Sie „Alle Daten löschen“, um sie zu entfernen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Esto elimina definitivamente su cuenta de FlightForms y sus registros de uso en el servidor. No se puede deshacer. Las personas, aeronaves, vuelos y viajes permanecen en este dispositivo y en iCloud: use Eliminar todos los datos para borrarlos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Cette action supprime définitivement votre compte FlightForms et ses données d'utilisation sur le serveur. Elle est irréversible. Les personnes, aéronefs, vols et voyages restent sur cet appareil et dans iCloud : utilisez Supprimer toutes les données pour les effacer."
           }
         }
       }
@@ -5601,6 +5557,52 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Ce fichier est trop volumineux pour être ouvert (limite : %lld Mo)."
+          }
+        }
+      }
+    },
+    "Deletes your FlyFun account and its usage records on the server. It is the same account for all FlyFun apps, such as FlyFun Weather. People, aircraft, flights and trips stay on this device and in iCloud." : {
+      "comment" : "Settings footer under Delete Account",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Löscht Ihr FlyFun-Konto und seine Nutzungsdaten auf dem Server. Es ist dasselbe Konto für alle FlyFun-Apps, etwa FlyFun Weather. Personen, Luftfahrzeuge, Flüge und Reisen bleiben auf diesem Gerät und in iCloud."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elimina su cuenta de FlyFun y sus registros de uso en el servidor. Es la misma cuenta para todas las apps de FlyFun, como FlyFun Weather. Las personas, aeronaves, vuelos y viajes permanecen en este dispositivo y en iCloud."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Supprime votre compte FlyFun et ses données d'utilisation sur le serveur. C'est le même compte pour toutes les apps FlyFun, comme FlyFun Weather. Les personnes, aéronefs, vols et voyages restent sur cet appareil et dans iCloud."
+          }
+        }
+      }
+    },
+    "This permanently deletes your FlyFun account and its usage records on the server. It is the account you use for all FlyFun apps, such as FlyFun Weather: you will no longer be able to sign in to any of them with it. It cannot be undone. People, aircraft, flights and trips stay on this device and in iCloud: use Delete All Data to remove them." : {
+      "comment" : "Delete Account confirmation message",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Damit werden Ihr FlyFun-Konto und seine Nutzungsdaten auf dem Server endgültig gelöscht. Sie verwenden dieses Konto für alle FlyFun-Apps, etwa FlyFun Weather: Sie können sich danach bei keiner davon mehr damit anmelden. Dies kann nicht rückgängig gemacht werden. Personen, Luftfahrzeuge, Flüge und Reisen bleiben auf diesem Gerät und in iCloud: Verwenden Sie „Alle Daten löschen“, um sie zu entfernen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esto elimina definitivamente su cuenta de FlyFun y sus registros de uso en el servidor. Es la cuenta que usa para todas las apps de FlyFun, como FlyFun Weather: ya no podrá iniciar sesión en ninguna de ellas con esta cuenta. No se puede deshacer. Las personas, aeronaves, vuelos y viajes permanecen en este dispositivo y en iCloud: use Eliminar todos los datos para borrarlos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cette action supprime définitivement votre compte FlyFun et ses données d'utilisation sur le serveur. C'est le compte que vous utilisez pour toutes les apps FlyFun, comme FlyFun Weather : vous ne pourrez plus vous connecter à aucune d'elles avec ce compte. Elle est irréversible. Les personnes, aéronefs, vols et voyages restent sur cet appareil et dans iCloud : utilisez Supprimer toutes les données pour les effacer."
           }
         }
       }
