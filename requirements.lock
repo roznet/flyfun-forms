@@ -502,9 +502,9 @@ fastmcp-slim==4.2.9 \
     --hash=sha256:4f2ba0a526170c602d748171ba364256e471c4a28ca7b6935cb7cd5802a5c6ba \
     --hash=sha256:7c81ff1d128a34d869b904d2533a892f002342f93ad86826f6b1c124c16fb5ac
     # via fastmcp
-flyfun-common==0.6.17 \
-    --hash=sha256:49ee0869dc8b57ddbe0ec9e87b968e185bdf911f79fc1ad75a89fe1ace244321 \
-    --hash=sha256:951c78b7c7808844c42b19e946207c5c4488ef89e393ccf3f1d9abffc8b23e50
+flyfun-common==0.6.18 \
+    --hash=sha256:95d7228d323575579458e0147d2c62c0487cfaf053b47228a808f7882a89c6c1 \
+    --hash=sha256:e1cbfaf05817c25a76a47fe0211d7ce753fd8e0a2ae29fb581c2a836611ab395
     # via flightforms (pyproject.toml)
 griffelib==2.4.1 \
     --hash=sha256:40c028dd2e623f464423f0e11e3c553158f1cf4f1368239a370534d73e1407ff \

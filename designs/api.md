@@ -26,12 +26,10 @@ src/flightforms/
 │   ├── email_text.py   # POST /email-text — localized email subject/body
 │   ├── account_export.py # GET /account/export (GDPR Art. 20, server half)
 │   ├── privacy.py      # GET /privacy — PRIVACY.md rendered as the public notice
-│   ├── keys.py         # Per-purpose keys derived from JWT_SECRET (session cookie)
 │   ├── rate_limit.py   # Per-user limits: fills (/generate + /prefill), lookups
 │   └── models.py       # Pydantic request/response schemas (with date/time/ICAO validation)
 ├── db/
 │   ├── models.py       # Usage table (app-specific)
-│   ├── maintenance.py  # Startup purge of usage rows of deleted accounts
 │   ├── engine.py       # Shim → flyfun-common.db
 │   └── deps.py         # Shim → flyfun-common.db deps
 ├── registry.py         # MappingRegistry: discovers form configs
@@ -50,6 +48,13 @@ Uses [flyfun-common auth](../../flyfun-common/designs/auth.md):
 - **Dev mode:** `ENVIRONMENT=development` bypasses auth, uses SQLite
 
 Auth priority: dev-mode → cookie JWT → Bearer JWT → Bearer API token (`ff_` prefix) → 401.
+
+Hardening from flyfun-common 0.6.18 (`app.py`):
+- **First-party session only** on `GET /account/export` and (library) `DELETE /auth/account`: `require_first_party_session` accepts the cookie or a Bearer session JWT (the apps), never an `ff_` token (403).
+- **`mcp` is not a broad scope here** (`unregister_broad_scope("mcp")`): forms has no MCP connector and registers no scope paths, so a token weather issued with scope `mcp` (shared `api_tokens`) gets 403 everywhere. Unscoped `ff_` tokens (the CLI's, from `manage.py create-token`) keep full API access.
+- **Origin check** (`OriginCheckMiddleware`, enforcing): a POST/PUT/PATCH/DELETE carrying the `.flyfun.aero` cookie must come from this host, `PUBLIC_BASE_URL` or `ALLOWED_ORIGINS`. Bearer clients carry no cookie and aren't checked. `/auth/callback/*` is exempt (Apple's web sign-in POSTs it from appleid.apple.com; the Lax cookie wouldn't be sent anyway). Forms has no browser page that posts with the cookie.
+- **`PUBLIC_BASE_URL`** (`https://forms.flyfun.aero`): OAuth redirect URIs are built from it rather than from `Host`; `create_app()` fails at startup if it is malformed or not https in production.
+- **`TrustedHostMiddleware`**, outermost: `ALLOWED_HOSTS` (comma-separated) or the defaults `forms.flyfun.aero, localhost, 127.0.0.1` (`localhost` is the container health check), plus `localhost.ro-z.me` and `10.0.2.2` in dev. Tests set `ALLOWED_HOSTS=testserver` (session fixture in `tests/conftest.py`).
 
 See [flyfun-common auth design](link) for full OAuth flow details.
 
@@ -95,7 +100,7 @@ Same body as `/generate`, returns validation errors without generating. Each `Va
 Deletes the authenticated user's account and all associated data (usage records, API tokens, user record). Returns 204 No Content on success. Used by the iOS app's Settings screen for Apple App Store guideline 5.1.1(v) compliance.
 
 ### `GET /account/export`
-GDPR Art. 20, server half: everything the server holds about the signed-in user as a JSON download (`flightforms-account-export.json`, `Cache-Control: no-store`). Shape: `{format: "flightforms/account-export", version: 1, exportedAt, note, user, preferences, usage, apiTokens, oauthGrants, oauthPendingCodes, formCosts, signupEvents}`. Top-level keys are camelCase (as the issue specified); each row keeps its column names (snake_case), like weather's export. 401 without auth or when the user row is gone. How a user reaches it is in `PRIVACY.md` → *Getting a Copy of Your Data*.
+GDPR Art. 20, server half: everything the server holds about the signed-in user as a JSON download (signed-in session only: cookie or the apps' Bearer JWT; `ff_` tokens get 403) (`flightforms-account-export.json`, `Cache-Control: no-store`). Shape: `{format: "flightforms/account-export", version: 1, exportedAt, note, user, preferences, usage, apiTokens, oauthGrants, oauthPendingCodes, formCosts, signupEvents}`. Top-level keys are camelCase (as the issue specified); each row keeps its column names (snake_case), like weather's export. 401 without auth or when the user row is gone; 403 for an `ff_` token. How a user reaches it is in `PRIVACY.md` → *Getting a Copy of Your Data*.
 
 - **Coverage mirrors deletion.** Every table `DELETE /auth/account` empties (forms' `_on_delete_user` + flyfun-common's own deletes) must be in `EXPORTED_TABLES`. `test_account_export.py` runs the real deletion against SQLite and fails on a gap; it also fails if any table with a `user_id` column is in neither `EXPORTED_TABLES` nor `NOT_EXPORTED`.
 - **Exclude list, pinned columns.** Like weather, every column is exported except `_EXCLUDE` (token hashes, encrypted credentials, `provider_sub`, `tokens_valid_after`, OAuth code/PKCE values, row ids). Because an exclude list leaks new columns by default, the test pins each table's full column set: a flyfun-common upgrade that adds a column fails CI until someone decides.
@@ -159,8 +164,8 @@ AppBase.metadata.create_all(get_engine())
 
 ## Gotchas
 
-- `SessionMiddleware` required for OAuth state (added in `app.py`). Its key is HKDF-derived from `JWT_SECRET` with purpose `starlette-session` (`api/keys.py`, same derivation as flyfun-common's `derive_secret`), never the JWT signing key itself. Changing the derivation invalidates only OAuth sign-ins in flight
-- **Orphaned usage purge at startup** (`db/maintenance.py`): deleting the shared account from another FlyFun app runs only that app's cleanup, so forms' `usage` rows would stay. The lifespan runs one `DELETE … WHERE NOT EXISTS (users)`, logs only the count, refuses when `users` is empty (fresh/wrong DB), and never blocks startup on failure
+- `SessionMiddleware` required for OAuth state (added in `app.py`). Its key is flyfun-common's `session_middleware_secret()` (HKDF of `JWT_SECRET`, purpose `starlette-session`), never the JWT signing key itself. The previous release derived the identical key locally, so the switch invalidated nothing
+- **Orphaned usage purge at startup**: deleting the shared account from another FlyFun app runs only that app's cleanup, so forms' `usage` rows would stay. The lifespan calls flyfun-common's `purge_orphans(session, Usage)`, which logs only a count and refuses when `users` is empty (fresh/wrong DB); a failure never blocks startup
 - `/docs` and `/openapi.json` exist only in dev mode
 - `/privacy` is rendered once per process (`lru_cache`) — a `PRIVACY.md` change needs a redeploy, which it gets anyway since the file is baked into the image
 - Airport names resolved via `rzflight` euro-aip library — requires airport DB

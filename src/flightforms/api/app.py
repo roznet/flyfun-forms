@@ -7,21 +7,30 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from flyfun_common.auth import (
+    OriginCheckMiddleware,
     SlidingSessionMiddleware,
     create_auth_router,
+    get_public_base_url,
     is_dev_mode,
+    session_middleware_secret,
 )
 from flyfun_common.autorouter import create_autorouter_routes_router
-from flyfun_common.db import SessionLocal, ensure_dev_user, get_engine, init_shared_db
+from flyfun_common.db import (
+    SessionLocal,
+    ensure_dev_user,
+    get_engine,
+    init_shared_db,
+    purge_orphans,
+    unregister_broad_scope,
+)
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ..airport_resolver import AirportResolver
-from ..db.maintenance import purge_orphaned_usage
 from ..db.models import AppBase, Usage
 from ..registry import MappingRegistry
 from . import account_export, airports, email_text, generate, prefill, privacy, validate
-from .keys import session_middleware_secret
 from .middleware import BodySizeLimitMiddleware, RedactedErrorMiddleware
 
 logger = logging.getLogger(__name__)
@@ -32,6 +41,22 @@ _TEMPLATES_DIR = os.environ.get("TEMPLATES_DIR", str(_BASE_DIR / "templates"))
 _MAPPINGS_DIR = os.environ.get("MAPPINGS_DIR", str(_BASE_DIR / "mappings"))
 _AIRPORTS_DB = os.environ.get("AIRPORTS_DB", "")
 
+# Host headers the app answers (TrustedHostMiddleware). `localhost` and
+# `127.0.0.1` stay in production for the container's own health check.
+PRODUCTION_HOSTS = ("forms.flyfun.aero", "localhost", "127.0.0.1")
+# Dev server for the simulators (see /devserver); 10.0.2.2 is the host as seen
+# from the Android emulator.
+DEV_HOSTS = PRODUCTION_HOSTS + ("localhost.ro-z.me", "10.0.2.2")
+
+
+def allowed_hosts() -> list[str]:
+    """``ALLOWED_HOSTS`` (comma-separated) if set, else the defaults above."""
+    raw = os.environ.get("ALLOWED_HOSTS", "")
+    hosts = [h.strip() for h in raw.split(",") if h.strip()]
+    if hosts:
+        return hosts
+    return list(DEV_HOSTS if is_dev_mode() else PRODUCTION_HOSTS)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -41,17 +66,15 @@ async def lifespan(app: FastAPI):
     try:
         if is_dev_mode():
             ensure_dev_user(session)
-        # Accounts deleted from another FlyFun app leave their usage rows here.
-        # Housekeeping: a failure is logged, never fatal to startup.
+        # Accounts deleted from another FlyFun app leave their usage rows
+        # here. The library logs only a count, and refuses when `users` is
+        # empty. Housekeeping: a failure is logged, never fatal to startup.
         try:
-            purged = purge_orphaned_usage(session)
+            purge_orphans(session, Usage)
             session.commit()
         except SQLAlchemyError as exc:
             session.rollback()
             logger.warning("usage purge failed: %s", type(exc).__name__)
-        else:
-            if purged:
-                logger.info("Purged %d usage rows of deleted accounts", purged)
     finally:
         session.close()
     logger.info("FlightForms API started (env=%s)", os.environ.get("ENVIRONMENT", "development"))
@@ -61,6 +84,15 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     if not is_dev_mode() and os.environ.get("JWT_SECRET") in (None, "", "change-me-in-production"):
         raise RuntimeError("JWT_SECRET must be set to a secure value in production")
+    # Fail at startup on a malformed PUBLIC_BASE_URL (must be https:// in
+    # production) rather than on the first sign-in that builds a link from it.
+    get_public_base_url()
+
+    # Forms has no MCP connector: a token weather issued with the `mcp` scope
+    # (shared api_tokens table) must reach nothing here. With `mcp` no longer
+    # broad and no paths registered for it, it is default-deny (403).
+    # Unscoped `ff_` tokens (the CLI's) are unaffected.
+    unregister_broad_scope("mcp")
 
     app = FastAPI(
         title="FlightForms API",
@@ -109,9 +141,20 @@ def create_app() -> FastAPI:
     # and surface it via Set-Cookie (browser) or X-Renewed-Token (Bearer).
     app.add_middleware(SlidingSessionMiddleware)
 
+    # A POST/PUT/PATCH/DELETE carrying the .flyfun.aero session cookie must
+    # come from this app's origin (or PUBLIC_BASE_URL / ALLOWED_ORIGINS): the
+    # cookie is SameSite=Lax, so sibling subdomains are "same-site". Bearer
+    # clients (apps, CLI) carry no cookie and are not checked. The OAuth
+    # callback is exempt: Apple's web sign-in POSTs it from appleid.apple.com.
+    app.add_middleware(OriginCheckMiddleware, exempt_paths=["/auth/callback"])
+
     if is_dev_mode():
         from starlette.middleware.cors import CORSMiddleware
         app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+    # Outermost: a request for a host we don't serve is refused (400) before
+    # anything else runs, so nothing downstream sees a forged Host header.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts())
 
     def _on_delete_user(user_id: str, db):
         """Clean up app-specific data when a user deletes their account.
