@@ -305,6 +305,22 @@ nobody for a role. Differences, all deliberate:
   `fileImporter` on both iOS and macOS, `.ffdata` not registered as a type (the
   importer accepts any file). Wording otherwise follows `strings_settings.xml`.
 
+### Android since the 2026-12 audit fixes
+
+- **Tombstones are bare on export**: a deleted row goes out as
+  `{ id, updatedAt: deletedAt, deletedAt }` (`Tombstones` in `Interchange.kt`),
+  the iOS `DeletedRecord` shape, and a deleted flight's memberships are not
+  exported. Locally the row stays (it is the tombstone), but `ScrubDao` blanks
+  a person's and their documents' personal fields once the Undo snackbar is
+  gone, a document's at once, whatever an import deleted, and every tombstone
+  at process start. Room v3's `MIGRATION_2_3` scrubbed the older ones.
+- **`chosenDocNumbers`** never keeps a number no live document holds: pruned on
+  delete, renamed when a document's number is corrected, filtered when a flight
+  is copied forward.
+- **Future timestamps**: `InterchangeMerge.summarise` clamps any `updatedAt` /
+  `deletedAt` more than a day ahead of the device clock to now, so a file from
+  a phone with a wrong clock cannot win every later merge.
+
 ## 7. The stable-ID prerequisite (iOS)
 
 The SwiftData models have **no stable external IDs**. `persistentModelID` is
