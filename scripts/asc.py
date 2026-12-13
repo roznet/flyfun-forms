@@ -631,8 +631,15 @@ def upload_archive(config: AscConfig, archive: Path, dry_run: bool = False) -> N
             print(plistlib.dumps(options).decode())
             return
 
+        # The export packages the .ipa with /usr/bin/rsync (openrsync), which
+        # starts its receiving side as whatever `rsync` comes first on PATH. A
+        # Homebrew rsync 3.x there rejects the `-E` it is handed, and the
+        # export fails with only "Copy failed". System tools go first.
+        env = dict(os.environ)
+        env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:" + env.get("PATH", "")
+
         print(f"Uploading {archive.name} …  (this takes several minutes)")
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = subprocess.run(cmd, capture_output=True, text=True, env=env)
         if result.returncode != 0:
             tail = (result.stdout or "")[-3000:] + (result.stderr or "")[-3000:]
             _fail(f"xcodebuild -exportArchive failed:\n{tail}")
