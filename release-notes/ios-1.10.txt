@@ -1,1 +1,6 @@
+- New flights now fill in the responsible person and reason for visit
 - Fixes a crash at launch on some devices running iOS 27
+- Stronger sign-in security, including for Sign in with Apple
+- The app is hidden in the app switcher, and Move My Data passphrases are masked until you choose to show them
+- Generated forms are better protected and removed sooner once shared
+- Safer imports and exports: size limits on scans and files, and protection against formula injection in the people CSV export
