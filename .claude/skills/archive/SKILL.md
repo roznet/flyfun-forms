@@ -175,8 +175,15 @@ xcodebuild archive \
   -destination "{destination}" \
   -archivePath ~/Library/Developer/Xcode/Archives/$(date +%Y-%m-%d)/flyfun-forms\ $(date +%d-%m-%Y,\ %H.%M).xcarchive \
   CODE_SIGN_STYLE=Automatic \
+  -allowProvisioningUpdates \
   | tail -20
 ```
+
+`-allowProvisioningUpdates` lets xcodebuild fetch the app's own provisioning
+profile. Without it, automatic signing can fall back to the wildcard team
+profile, which lacks iCloud, Push and Sign in with Apple, and the archive fails
+with "doesn't include the … capability". `tail` hides those lines: grep the
+log for `error:` when an archive fails.
 
 The archive path under `~/Library/Developer/Xcode/Archives/` makes it appear in Xcode Organizer automatically.
 
