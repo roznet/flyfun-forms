@@ -1,0 +1,6 @@
+- New Move My Data: export your people, aircraft and flights to a passphrase-protected file and import them on another Mac, iPhone, iPad or Android device
+- New flights now fill in the responsible person and reason for visit
+- Stronger sign-in security, including for Sign in with Apple
+- Move My Data passphrases are masked until you choose to show them, and its exported files are cleaned up afterwards
+- Generated forms are removed sooner once shared
+- Safer imports and exports: size limits on scans and files, and protection against formula injection in the people CSV export
