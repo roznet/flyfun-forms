@@ -29,8 +29,11 @@ The project directory on the server is `flyfun-forms`.
 2. Dependencies come from `requirements.lock` (hash-pinned), not from whatever PyPI serves at build time. To take a `flyfun-common` release (or any upgrade), bump the pin in `pyproject.toml` if needed, run `scripts/lock.sh --upgrade-package flyfun-common`, re-run the tests, and commit both files before deploying. The image build fails at `pip check` if `pyproject.toml` asks for a version the lock doesn't have.
 3. SSH to the server and deploy:
    ```
-   ssh <user>@<server> "cd flyfun-forms && git pull && docker compose up -d --build"
+   ssh <user>@<server> "cd flyfun-forms && git pull && docker compose build --pull && docker compose up -d"
    ```
+   `--pull` makes the build fetch the newest `python:3.13-slim` first, so every rebuild also takes the base
+   image's Debian security fixes (without it Docker reuses the base cached on the server: 2026-11-05 until
+   2026-12-21). It downloads only when the base changed; that one build then reinstalls the dependencies.
 4. Wait a few seconds, then verify the health check:
    ```
    ssh <user>@<server> "docker inspect --format='{{.State.Health.Status}}' flightforms"
