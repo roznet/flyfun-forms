@@ -208,7 +208,7 @@ agent still misses because they live outside what it set out to do:
 - <concrete failure> → you'd notice it as <symptom: a field blank on the form, a sync conflict, an error>
 
 **How we know it works**
-- Verified: <what ran, with counts — e.g. "pytest: 42 passed (tests/unit)", "iOS unit: 118 passed, macOS build ok">
+- Verified: <what ran, on which commit, with counts — e.g. "on abc1234: pytest: 42 passed (tests/unit)", "iOS unit: 118 passed, macOS build ok">
 - Not verified: <what didn't, and why>
 
 **Worth making sure you understand**   (2–4 questions you'd want answered)

@@ -38,9 +38,9 @@ Mechanical checks first; only the cases marked **pause** stop the merge:
 
 1. **State:** open, not draft, `mergeStateStatus` not `DIRTY` (conflicts).
    `gh pr view <n> --json state,isDraft,mergeStateStatus,headRefOid,headRefName,baseRefName,body,commits,files`
-2. **CI on the head commit:** `gh pr checks <n>`. Only the **iOS unit** workflow
-   runs, and only when `app/flyfun-forms/**` changed. Pending → wait (poll in the
-   background, ~10 min max); never call a pending run green. A failing check →
+2. **CI on the head commit:** `gh pr checks <n>`. **iOS unit** runs when
+   `app/flyfun-forms/**` changed, **Python tests** when `src/` or `tests/` did. Pending → carry on, and see
+   "CI still running" below; never call a pending run green. A failing check →
    **pause** only if it's a build/test failure in the PR's own code; a flaky or
    unrelated job can be noted and landed.
 3. **Review bot:** read **every** round's comment by `claude` whose first line
@@ -56,19 +56,40 @@ Mechanical checks first; only the cases marked **pause** stop the merge:
    `git log origin/<base>..<head> --format=%B | grep -inE "close[sd]?|fixe?s?|resolve[sd]?"`.
    A stray `closes #N` for an outside reporter → **pause**.
 
+### CI still running: don't wait for what a local run proves
+
+Do the checks above first, and start Step 2 without waiting for CI. **Python tests** is covered by Step 2's full
+pytest. **iOS unit** (about 11 minutes on GitHub) is covered by `-only-testing:flyfun-formsTests` on a simulator: if it
+is pending and hasn't passed locally, run it with Step 2's other checks.
+
+**A local pass counts** when all of these hold:
+- **Same code:** it ran on a clean tree with the content of the PR's head commit (`git rev-parse <sha>^{tree}` gives
+  the same hash), or on that head rebased on `origin/main`. If `origin/main` has since gained commits
+  that touch the code under test, rebase in the throwaway worktree and run it again.
+- **Same tests:** it covers everything the pending job runs. The workflow file is the list, not memory.
+- **Seen result:** a test count and no failures, from this session, `jobq status`, or the PR's brief or handoff by `roznet`
+  that names the commit. A bare exit code or "tests pass" isn't enough.
+
+**Then merge at once, without asking:** the user decided this on 2026-12-30. Whichever passes first counts, the local
+run or CI. Never call the pending job green: the summary says "local, CI still running".
+Still wait for a job with no local equivalent, and for the review bot (about a minute). A check that has **failed** is never
+skipped this way, whatever passed locally: look at why first.
+**After the merge,** the same workflow runs again on `main`. Watch it in the background and don't hold the summary for it:
+speak up only if it fails.
+
 ## Step 2 — Verify what CI didn't
 
 Check the PR head out locally: `git fetch origin && git switch --detach <head-sha>`.
 If the checkout has uncommitted changes, don't touch them — stop and say so. Pick
 the steps by the files the PR touches:
 
-- **Python (`src/`, `tests/`, mappings, templates)** — CI never runs it, so this is
-  the only gate: `./venv/bin/python -m pytest -q` (full suite; 600 s timeout). A
+- **Python (`src/`, `tests/`, mappings, templates)** — CI runs it too, but only when `src/`, `tests/` or
+  the dependencies change: `./venv/bin/python -m pytest -q` (full suite; 600 s timeout). A
   snapshot failure here means the PR changed form output without updating the
   goldens — **pause**, it's a failing test.
 - **iOS / macOS (`app/flyfun-forms/`)**, from that directory:
   1. CI green on the head commit already proves the iOS build and **unit** target —
-     don't redo that. Rebuild only if CI didn't run or failed.
+     don't redo that. Rebuild only if CI didn't run, failed, or is still running (Step 1).
   2. **macOS build** — CI never builds it:
      `xcodebuild build -scheme flyfun-forms -project flyfun-forms.xcodeproj -destination 'platform=macOS'`
   3. **UI journeys** (nightly only, not gated): find the XCUI tests that exercise
@@ -137,7 +158,7 @@ brief, updated with what actually happened here:
 **For the pilot:** <visible change on forms / in the app, or "nothing visible">
 **Forms affected:** <airports/forms whose output changed, or "none">
 **Fixed on main after merge:** <commit sha — what; or "none">
-**Verified:** pytest <N passed> · iOS unit <CI / local> · macOS build <ok | n/a> · UI journeys <which, N passed | none cover it> · Android <N passed | n/a>
+**Verified:** pytest <N passed> · iOS unit <CI / local, CI still running> · macOS build <ok | n/a> · UI journeys <which, N passed | none cover it> · Android <N passed | n/a>
 **Your check:** <filled form to eyeball / simulator screens, or "none needed">
 **Ship with:** server `/deploy` <needed | not needed> · `/archive` <iOS/macOS, What's New line | not needed>
 **Left open:** <issues opened, deferred findings, decisions still pending — or "none">
