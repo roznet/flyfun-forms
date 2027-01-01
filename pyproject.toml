@@ -24,9 +24,6 @@ dependencies = [
 [project.optional-dependencies]
 # Test suite (CI: .github/workflows/python-tests.yml)
 dev = ["pytest>=8,<10", "httpx>=0.27,<1"]
-# scripts/asc.py (App Store Connect staging) — developer machine only, never
-# installed in the server image
-release = ["pyjwt[crypto]>=2.8", "requests>=2.31", "python-dotenv>=1.0", "google-auth>=2.20"]
 
 [project.scripts]
 flightforms = "flightforms.cli:main"

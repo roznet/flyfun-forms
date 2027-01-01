@@ -77,5 +77,6 @@ arguments in place of `xcodebuild`.
 ## Release & deploy
 
 - `/deploy` → forms.flyfun.aero. Only when asked.
-- `/release-android` → signed bundle to a Google Play testing track via `scripts/play.py`; production only with `--yes-production`, when asked. Tags are `android/{versionName}`.
+- `/release-android` → signed bundle to a Google Play testing track via `play.py`; production only with `--yes-production`, when asked. Tags are `android/{versionName}`.
+- `asc.py` and `play.py` come from the `quickutils` repo, shared by all the apps: fix them there. This app's bundle id, package and env files are in `release.toml`.
 - `/archive` → iOS/macOS App Store staging; never submits for review. Tags are `ios/{version}` / `macos/{version}` without the build number; release notes go in `release-notes/<platform>-<version>.txt`.

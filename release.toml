@@ -1,0 +1,14 @@
+# What asc.py and play.py (github.com/roznet/quickutils) need to know about this app.
+# Not for secrets: those are in the env files.
+env_files = [".env", ".env.secrets"]
+
+[appstore]
+team_id = "M7QSSF3624"
+
+# One bundle id on both platforms: --platform macos for the Mac version.
+[appstore.apps.flyfun-forms]
+bundle_id = "net.ro-z.flyfun-forms"
+platforms = ["ios", "macos"]
+
+[play]
+package = "aero.flyfun.forms"

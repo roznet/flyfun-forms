@@ -1,6 +1,6 @@
 # Play Store listing (draft)
 
-Drafts for review. The text that `scripts/play.py listing` pushes lives in
+Drafts for review. The text that `play.py listing` pushes lives in
 `listing/default/` (title, short and full description); keep it and this file
 in step, or edit those files directly. Images: `listing/default/icon.png`,
 `feature-graphic.png`, `phone/*.png`, `tablet/*.png`.
