@@ -1,3 +1,17 @@
+# FlightForms
+
+Fills official customs and immigration forms for GA flights from flight, crew and passenger details
+(https://forms.flyfun.aero): a FastAPI server and command line, and iOS/macOS and Android apps. The people's data stays
+in the apps.
+
+| Path | What |
+|---|---|
+| `src/flightforms/` | The server and the `flightforms` command: `api/`, `fillers/`, `registry.py` (which form for which airport) |
+| `src/flightforms/templates/`, `src/flightforms/mappings/` | The forms, and the JSON that says how to fill each |
+| `app/flyfun-forms/` | iOS/macOS app (SwiftData + CloudKit) |
+| `app/android/` | Android app |
+| `tests/` | Server tests; `tests/snapshots/` holds the golden files |
+
 ## Always start here
 
 Design docs give you architecture, key exports, and non-obvious decisions faster than grepping. For any task that touches code (features, bug fixes, UX questions, "how does X work", refactors), BEFORE reading or grepping:
@@ -44,6 +58,16 @@ The bot posts an ordinary **comment on the PR's conversation tab** — not a Git
 - Avoid a function used both as `Depends(fn)` and called directly: `Depends()` defaults silently become real values outside DI. If unavoidable, split into a pure logic function and a thin DI wrapper.
 
 ## Testing
+
+```bash
+venv/bin/python -m pytest -q                       # the whole server suite, seconds
+cd app/android && ./gradlew test                   # Android
+xcodebuild test -project app/flyfun-forms/flyfun-forms.xcodeproj -scheme flyfun-forms \
+  -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:flyfun-formsTests
+```
+
+On the owner's Mac, Gradle and Xcode go through the queue: `jobq run -- ./gradlew test`, and `jobq xcode` with the same
+arguments in place of `xcodebuild`.
 
 - Form output is covered by golden files in `tests/snapshots/`. When a mapping or template change is intentional, regenerate with `pytest tests/unit/test_snapshots.py --snapshot-update` and review the JSON diff. Don't regenerate just to turn a red test green.
 - `flightforms preview` produces forms filled with self-describing dummy data for visual checks. Never use real-looking personal data in examples or placeholders.
