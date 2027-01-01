@@ -323,7 +323,7 @@ CI: `.github/workflows/ios.yml` gates PRs on the unit target;
 
 ## Releasing
 
-The `/archive` skill (`.claude/skills/archive/SKILL.md`) runs the pre-flight checks, bumps the version, archives, tags `{ios|macos}/{version}`, and saves the approved What's New to `release-notes/{platform}-{version}.txt`. It then stages the release with `scripts/asc.py stage`: it creates or reuses the App Store version, writes What's New, uploads the archive, waits for processing and attaches the build. The script **cannot submit** — that stays a click in App Store Connect.
+The `/archive` skill (`.claude/skills/archive/SKILL.md`) runs the pre-flight checks, bumps the version, archives, tags `{ios|macos}/{version}`, and saves the approved What's New to `release-notes/{platform}-{version}.txt`. It then stages the release with `asc.py stage` (from the `quickutils` repo, configured by `release.toml`): it creates or reuses the App Store version, writes What's New, uploads the archive, waits for processing and attaches the build. `stage` **never submits**: that stays a click in App Store Connect, or `asc.py submit` when the owner asks for that version.
 
 - iOS and macOS are separate App Store versions under one app. They share a bundle id and, because there is one Xcode target, a build number, so `asc.py` takes `--platform` and matches builds on platform as well as version.
 - Credentials: `ASC_KEY_ID` / `ASC_ISSUER_ID` in the gitignored `.env`, the `.p8` in `~/.appstoreconnect/private_keys/`. It's the same team key as flyfun-weather. Without them the skill falls back to Organizer.

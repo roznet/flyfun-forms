@@ -1,6 +1,6 @@
 ---
 name: release-android
-description: Release the Android app to Google Play — pre-flight checks, version bump, signed app bundle, tag and release notes, then upload to a Play track (internal by default) with scripts/play.py. Never publishes to production unless asked. Invoke with an optional bump type (code / patch / minor / major) and track (internal / closed / open).
+description: Release the Android app to Google Play — pre-flight checks, version bump, signed app bundle, tag and release notes, then upload to a Play track (internal by default) with play.py. Never publishes to production unless asked. Invoke with an optional bump type (code / patch / minor / major) and track (internal / closed / open).
 disable-model-invocation: true
 ---
 
@@ -34,11 +34,11 @@ Show: "Current version: X.Y (code N) — releasing to {track}".
 Stop with an error if any fail.
 
 - **2a — Server URL.** `BASE_URL` in `app/android/app/src/main/kotlin/aero/flyfun/forms/net/ApiClient.kt` is `https://forms.flyfun.aero/`, and `localhost` appears in no non-test Kotlin source.
-- **2b — Tests.** From `app/android`: `./gradlew :core-logic:test :app:testDebugUnitTest`. If an emulator is running, also offer `./gradlew :app:connectedDebugAndroidTest`.
+- **2b — Tests.** From `app/android`: `jobq run -- ./gradlew :core-logic:test :app:testDebugUnitTest`, then `jobq wait <job>` (Gradle goes through the queue on this Mac). If an emulator is running, also offer `jobq run -- ./gradlew :app:connectedDebugAndroidTest`.
 - **2c — Uncommitted changes.** `git status --porcelain` is empty; ask to commit or stash otherwise.
 - **2d — Branch.** On `main`; warn and ask if not.
 - **2e — Upload key.** `app/android/keystore.properties` exists (a symlink to `~/.googleplaystore/keystore.properties`). Without it the bundle is unsigned and Play rejects it. Never print its contents.
-- **2f — Play state.** If the service account key exists (`~/.googleplaystore/private_keys/play-service-account.json`, or `PLAY_SERVICE_ACCOUNT_JSON`), run `venv/bin/python3 scripts/play.py status` and show it: the current release on each track, and whether production has ever had a release (if not, uploads must be `--status draft`, Google's rule for an unpublished app).
+- **2f — Play state.** If the service account key exists (`~/.googleplaystore/private_keys/play-service-account.json`, or `PLAY_SERVICE_ACCOUNT_JSON`), run `play.py status` and show it: the current release on each track, and whether production has ever had a release (if not, uploads must be `--status draft`, Google's rule for an unpublished app).
 
 ## Step 3 — Bump version
 
@@ -48,7 +48,7 @@ Edit `versionCode` / `versionName` in `app/android/app/build.gradle.kts`.
 
 From `app/android`:
 ```bash
-./gradlew clean :app:bundleRelease
+jobq run --wait -- ./gradlew clean :app:bundleRelease      # exit 75: not finished, `jobq wait <job>`
 ```
 Then verify `app/build/outputs/bundle/release/app-release.aab`:
 ```bash
@@ -57,7 +57,7 @@ keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | g
 ```
 The SHA-256 must be the upload key's (`64:6A:71:40:…:8A:9F`, also shown in Play Console → App integrity). A different certificate means the wrong key; stop.
 
-Offer a quick check on the emulator first (`./gradlew :app:assembleRelease`, uninstall the debug build, install `app-release.apk`): sign-in and one form generation. R8 is off, so release and debug code are the same, but signing and the release manifest are not.
+Offer a quick check on the emulator first (`jobq run --wait -- ./gradlew :app:assembleRelease`, uninstall the debug build, install `app-release.apk`): sign-in and one form generation. R8 is off, so release and debug code are the same, but signing and the release manifest are not.
 
 ## Step 5 — Commit version bump
 
@@ -94,25 +94,25 @@ Push the tag once the user confirms.
 
 ## Step 8 — Upload to Play
 
-`scripts/play.py` (docstring has the details) uploads the bundle, sets the
+`play.py` (on the `PATH`, from the `quickutils` repo; `--help` has the details, `release.toml` this app's settings) uploads the bundle, sets the
 track's release with the notes and commits the Play edit. Offer `--dry-run` first:
 it makes the changes in an edit, has Google validate them and discards it.
 
 ```bash
-venv/bin/python3 scripts/play.py upload --track {track}
+play.py upload --track {track}
 ```
 Add `--status draft` while the app has never had a production release.
 
 If the service account key is missing, this step is unavailable: say so, point
-at the credentials section of `scripts/play.py`, and fall back to uploading
+at the credentials section of `play.py --help`, and fall back to uploading
 `app-release.aab` in Play Console → Testing → {track} → Create release.
 
 **Production only when the user asks**, and as a staged rollout:
 ```bash
-venv/bin/python3 scripts/play.py promote --from closed --to production --rollout 0.2 --yes-production
-venv/bin/python3 scripts/play.py rollout --fraction 0.5 --yes-production   # later
-venv/bin/python3 scripts/play.py rollout --complete --yes-production       # everyone
-venv/bin/python3 scripts/play.py rollout --halt --yes-production           # stop
+play.py promote --from closed --to production --rollout 0.2 --yes-production
+play.py rollout --fraction 0.5 --yes-production   # later
+play.py rollout --complete --yes-production       # everyone
+play.py rollout --halt --yes-production           # stop
 ```
 `--yes-production` is the user's go-ahead, the counterpart of pressing Submit
 for the App Store; never add it on your own initiative.

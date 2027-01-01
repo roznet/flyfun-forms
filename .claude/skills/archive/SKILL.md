@@ -1,6 +1,6 @@
 ---
 name: archive
-description: Archive the iOS or macOS app for the App Store — pre-flight checks, version bump, archive, tag and release notes, then stage it on App Store Connect (version, What's New, upload, build attached) with scripts/asc.py. Never submits for review. Invoke with an optional platform (ios / macos) and bump type (build / patch / minor / major).
+description: Archive the iOS or macOS app for the App Store — pre-flight checks, version bump, archive, tag and release notes, then stage it on App Store Connect (version, What's New, upload, build attached) with asc.py. Never submits for review. Invoke with an optional platform (ios / macos) and bump type (build / patch / minor / major).
 disable-model-invocation: true
 ---
 
@@ -69,17 +69,18 @@ journeys are iOS-only (their target builds for `iphoneos`), so the whole scheme
 has nothing to run them on here.
 
 ```bash
-rm -rf /tmp/archive-tests.xcresult
-xcodebuild test \
+jobq xcode \
   -project app/flyfun-forms/flyfun-forms.xcodeproj \
   -scheme flyfun-forms \
   -destination "{test_destination}" \
   {only_testing} \
-  -resultBundlePath /tmp/archive-tests.xcresult \
-  -quiet \
-  2>&1 | tail -30
-xcrun xcresulttool get test-results summary --path /tmp/archive-tests.xcresult
+  test
+jobq wait {N} --timeout 0
 ```
+
+Direct `xcodebuild` tests are refused on this Mac, so they go through the queue: the first
+command prints the job number `{N}`. Run the wait with `run_in_background: true`; it prints
+the test counts and the failures. Don't change the checkout until the job ends.
 
 `{only_testing}` is `-only-testing:flyfun-formsTests` on macOS; drop the line on iOS.
 
@@ -87,9 +88,9 @@ On macOS the unit tests run inside the real app, which carries the iCloud
 entitlement: any test `ModelConfiguration` must pass `cloudKitDatabase: .none`,
 or the first SwiftData save aborts the host and fails every model-backed test.
 
-CI only runs the journeys nightly, so for iOS this is the one place a release is guaranteed to have passed them. Allow ~10 minutes for iOS (~2 for macOS): use a timeout of 900000ms, in the background if needed.
+CI only runs the journeys nightly, so for iOS this is the one place a release is guaranteed to have passed them. Allow ~10 minutes for iOS (~2 for macOS), plus the time in the queue.
 
-Read `totalTestCount` / `failedTests` from the summary rather than trusting `** TEST SUCCEEDED **`: a filter that matches nothing prints that having run zero tests. If `failedTests` > 0 or `totalTestCount` is 0, stop and show the `testFailures`.
+Read the counts, not only "passed": a filter that matches nothing passes having run zero tests. If a test failed or none ran, stop and show the failures (`jobq status {N}`, `jobq log {N} --errors`).
 
 ### 2c — Backend tests
 
@@ -136,7 +137,7 @@ grep -n '/Users/' app/flyfun-forms/flyfun-forms.xcodeproj/project.pbxproj || ech
 If `ASC_KEY_ID` / `ASC_ISSUER_ID` are set in `.env`, show what App Store Connect currently has for this platform:
 
 ```bash
-venv/bin/python3 scripts/asc.py status --platform {platform}
+asc.py status --platform {platform}
 ```
 
 Warn (don't block) if a version for this platform is already `WAITING_FOR_REVIEW` / `IN_REVIEW`: staging in Step 9 will refuse to touch it, and cancelling a submission is the user's call. If the keys aren't set, note that Step 9 will fall back to the manual Organizer route.
@@ -280,16 +281,16 @@ git push origin {platform}/{version} --force  # moved tag (build-only bump)
 
 ## Step 9 — Stage on App Store Connect
 
-`scripts/asc.py` creates (or reuses) the App Store version, writes What's New, uploads the archive, waits for Apple to process it, and attaches the build — the steps that used to be Organizer + copy-paste. **It cannot submit for review, by design** (there is no such subcommand); the user presses Submit in App Store Connect.
+`asc.py` (on the `PATH`, from the `quickutils` repo; reads `release.toml`) creates (or reuses) the App Store version, writes What's New, uploads the archive, waits for Apple to process it, and attaches the build — the steps that used to be Organizer + copy-paste. **`stage` and this skill never submit for review.** The user presses Submit in App Store Connect, or asks for it in their own words for that version; only then run `asc.py submit --platform {platform} --version X.Y --build N` (`--dry-run` first). It refuses unless the version, the attached build and What's New all match. Approving the notes, the archive or a push is not asking to submit.
 
 The version is set to **release automatically once Apple approves** (`AFTER_APPROVAL`, the default): the user's approval of this archive is the release gate, so there is no second "Release" click in App Store Connect. `stage` also switches an existing editable version to it. Only pass `--release-type MANUAL` if the user asks to hold this release back.
 
-If `ASC_KEY_ID` / `ASC_ISSUER_ID` are not in `.env`, this step is unavailable — say so, point at the credentials section of `scripts/asc.py`'s docstring, and fall back to the manual route in Step 10.
+If `ASC_KEY_ID` / `ASC_ISSUER_ID` are not in `.env`, this step is unavailable — say so, point at the credentials section of `asc.py --help`, and fall back to the manual route in Step 10.
 
 Offer `--dry-run` first if the user wants to see the calls before anything is sent. Then stage everything in one call:
 
 ```bash
-venv/bin/python3 scripts/asc.py stage \
+asc.py stage \
   --platform {platform} \
   --version {marketing_version} \
   --build {build_number} \
@@ -302,7 +303,7 @@ Only pass `--review-notes "…"` if the user gives you text for the App Review t
 Notes on behaviour — all three are normal, not errors:
 
 - **Re-running is safe.** `stage` reuses an existing editable version, renames it if the marketing version changed, and overwrites What's New in place. Re-run it to correct a mistake or to push a second binary rather than trying to undo anything.
-- **It waits for Apple.** After upload the build sits in processing for ~5–30 minutes before it can be attached. Use a timeout of 600000ms (10 min) and, if it's still going, re-run `venv/bin/python3 scripts/asc.py wait-build --platform {platform} --version X.Y --build N` then `attach-build` with the same arguments — **do not re-upload**.
+- **It waits for Apple.** After upload the build sits in processing for ~5–30 minutes before it can be attached. Use a timeout of 600000ms (10 min) and, if it's still going, re-run `asc.py wait-build --platform {platform} --version X.Y --build N` then `attach-build` with the same arguments — **do not re-upload**.
 - **It stops at in-review versions.** If a version for this platform is already `WAITING_FOR_REVIEW` or `IN_REVIEW`, it refuses rather than editing. Cancelling a submission is the user's call.
 
 iOS and macOS are separate App Store versions under the same app. Staging one platform never touches the other.
@@ -316,6 +317,6 @@ Tell the user:
 - Version and build number in the archive
 - The tag that was created or moved
 - The release notes, and the file they were saved to
-- **If Step 9 ran:** the version is staged on App Store Connect with What's New and the build attached — they review it in the web UI and press **Submit for Review** themselves; it then goes live automatically once Apple approves (check `release type: AFTER_APPROVAL` in the final `asc.py status` output, which you show them).
+- **If Step 9 ran:** the version is staged on App Store Connect with What's New and the build attached — they review it in the web UI and press **Submit for Review** themselves (or ask you to run `asc.py submit`); it then goes live automatically once Apple approves (check `release type: AFTER_APPROVAL` in the final `asc.py status` output, which you show them).
 - **If Step 9 was skipped** (no API key configured): the archive appears in **Xcode → Window → Organizer**, and from there **Distribute App** → **App Store Connect** uploads it; the What's New text then has to be pasted in by hand.
 - Remind them to push the version bump and release-notes commits when ready

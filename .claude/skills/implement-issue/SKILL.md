@@ -129,11 +129,13 @@ run here is the only evidence the PR will have.
   files (= which airports/forms) moved and how. Never regenerate to turn red green.
   Generate the affected forms with `flightforms preview` and put "look at the filled
   form" in the Mac checklist with the exact command.
-- **iOS / macOS, if Xcode is present:** from `app/flyfun-forms/`:
+- **iOS / macOS, if Xcode is present:** from `app/flyfun-forms/`, through
+  the queue (`jobq wait <job>` for the result; on a Mac without `jobq`, `xcodebuild`
+  with the same arguments):
   - build + unit tests:
-    `xcodebuild test -scheme flyfun-forms -project flyfun-forms.xcodeproj -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' -only-testing:flyfun-formsTests -resultBundlePath <tmp>/unit.xcresult`
+    `jobq xcode test -scheme flyfun-forms -project flyfun-forms.xcodeproj -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' -only-testing:flyfun-formsTests -resultBundlePath <tmp>/unit.xcresult`
   - **macOS build** — the app ships on macOS and CI never builds it:
-    `xcodebuild build -scheme flyfun-forms -project flyfun-forms.xcodeproj -destination 'platform=macOS'`
+    `jobq xcode build -scheme flyfun-forms -project flyfun-forms.xcodeproj -destination 'platform=macOS'`
   - a changed UI journey → also `-only-testing:flyfun-formsUITests/<Type>` (CI
     doesn't gate these).
   - read the test count back from the `.xcresult`

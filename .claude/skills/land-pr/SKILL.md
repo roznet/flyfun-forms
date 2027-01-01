@@ -91,10 +91,11 @@ the steps by the files the PR touches:
   1. CI green on the head commit already proves the iOS build and **unit** target —
      don't redo that. Rebuild only if CI didn't run, failed, or is still running (Step 1).
   2. **macOS build** — CI never builds it:
-     `xcodebuild build -scheme flyfun-forms -project flyfun-forms.xcodeproj -destination 'platform=macOS'`
+     `jobq xcode build -scheme flyfun-forms -project flyfun-forms.xcodeproj -destination 'platform=macOS'`,
+     then `jobq wait <job>`.
   3. **UI journeys** (nightly only, not gated): find the XCUI tests that exercise
      the changed views (grep `flyfun-formsUITests` for the touched view names and
-     accessibility IDs) and run them by **type** with
+     accessibility IDs) and run them by **type**, with `jobq xcode` too, with
      `-only-testing:flyfun-formsUITests/<Type>` and a `-resultBundlePath`. Read the
      count back (`xcrun xcresulttool get test-results summary --path <xcresult>`):
      a filter that matches nothing still prints `TEST SUCCEEDED`. If no UI test
